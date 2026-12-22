@@ -8,7 +8,7 @@ import { text, multiline } from './_input.mjs';
 import { cleanCosts, withChoices, syncPrice } from '../bill.mjs';
 import {
   mailReady, newRequestToStudio, receiptToClient, contractToClient,
-  signedToStudio, confirmedToClient, enquiryToStudio, proofToStudio,
+  signedToStudio, confirmedToClient, enquiryToStudio, proofToStudio, proofRequestToClient,
 } from './_mail.mjs';
 
 export const config = { runtime: 'edge' };
@@ -324,7 +324,8 @@ export default async function handler(req) {
     if (!(await kvSet('booking:' + id, b))) {
       return Response.json({ error: 'store write failed' }, { status: 500 });
     }
-    if (mailReady()) await signedToStudio(b, id);
+    // the studio hears about it, and the renter gets the link for the transfer receipt
+    if (mailReady()) await Promise.all([signedToStudio(b, id), proofRequestToClient(b, id)]);
     return Response.json({ ok: true });
   }
 

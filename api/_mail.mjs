@@ -12,6 +12,7 @@
    wordmark is type, so the mail looks right with images blocked. */
 
 import { isEmail } from './_input.mjs';
+import { bill, money } from '../bill.mjs';
 
 const ENDPOINT = 'https://api.resend.com/emails';
 const KEY = process.env.RESEND_API_KEY || '';
@@ -224,6 +225,37 @@ export function signedToStudio(b, id) {
     html,
     replyTo: b.email || undefined,
     text: `${b.name || ''} חתם/ה על ההסכם.\n${when(b)}\nנשארה חתימת הסטודיו: ${SITE}/contract?bid=${id}`,
+  });
+}
+
+/* ---- 4a. the same signature, answered to the renter (22.12.2026, Hila) ----
+   Goes out by itself the moment they sign: pay by transfer, then upload the
+   receipt through the button, which opens the form on their contract page. */
+export function proofRequestToClient(b, id) {
+  const link = `${SITE}/contract?bid=${id}&proof=1`;
+  const t = bill(b);
+  const pay = t.total > 0 ? `${money(t.total)} כולל מע"מ` : '';
+  const html = layout({
+    eyebrow: 'ההסכם נחתם',
+    title: 'תודה! נשאר רק לשריין את התאריך',
+    lead: 'החתימה שלכם התקבלה. השריון הסופי מותנה בהעברה בנקאית ובשליחת אישור ההעברה.',
+    body: `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:22px">
+      ${rows([
+        ['תאריך', heDate(b.date)],
+        ['שעות', [b.start, b.end].filter(Boolean).join('–')],
+        ['לתשלום', pay],
+      ])}
+    </table>
+    <p style="margin:22px 0 0;color:${INK};font-size:15px;line-height:1.9">1. מבצעים את ההעברה. פרטי החשבון מופיעים בהסכם.<br>2. לוחצים על הכפתור ומעלים תמונה או PDF של אישור ההעברה.</p>`,
+    cta: { href: link, label: 'להעלאת אישור ההעברה' },
+  });
+  return send({
+    to: b.email,
+    subject: 'נשאר רק לשלוח אישור העברה · סטודיו תות',
+    html,
+    replyTo: STUDIO,
+    text: `תודה, החתימה שלכם התקבלה.\n${when(b)}\n${pay ? 'לתשלום: ' + pay + '\n' : ''}\nהשריון הסופי מותנה בהעברה בנקאית ובשליחת אישור ההעברה. פרטי החשבון מופיעים בהסכם.\n\nלהעלאת אישור ההעברה: ${link}\n\nסטודיו תות · מגן אברהם 6, תל אביב`,
   });
 }
 

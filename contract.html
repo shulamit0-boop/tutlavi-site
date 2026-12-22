@@ -926,6 +926,8 @@ function startEdit(b) {
 /* ---------- transfer receipt, shown once the renter has signed ---------- */
 function showProof(b) {
   $('proofBox').hidden = false;
+  // the button in the mail lands here; wait for the page above to settle
+  if (new URLSearchParams(location.search).get('proof')) setTimeout(() => $('proofBox').scrollIntoView({ block: 'center' }), 300);
   if (b.proofAt) {
     $('proofMsg').className = 'ok';
     $('proofMsg').textContent = 'אישור ההעברה התקבל אצלנו ✓ אפשר לשלוח עוד קובץ אם צריך.';
