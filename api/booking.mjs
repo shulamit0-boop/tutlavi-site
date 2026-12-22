@@ -24,6 +24,8 @@ export const config = { runtime: 'edge' };
    confirmed  the studio countersigned. Only now is the window actually booked
               and only now does it reach the calendar feed.
    declined   the studio turned it down, or the hold lapsed. Window released.
+   done       the event took place and the studio filed it away ("היה ונסגר").
+              Reachable from any live state; `reopen` puts the old one back.
 
    Records written before this flow existed have no `status`; deriveStatus()
    maps them onto it so old contract links keep rendering. */
@@ -58,6 +60,39 @@ const str = (v, n) => text(v, n);
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '');
 const isTime = (v) => /^\d{2}:\d{2}$/.test(v || '');
 
+/* Fields of the contract the studio may change. Moving the date or hours frees
+   the calendar window this request was holding, because the hold belongs to the
+   old slot. The panel tells her to lock the new day by hand. */
+async function applyDetails(b, id, e) {
+  const slotBefore = b.date + '|' + b.start + '|' + b.end;
+  if (typeof e.name === 'string' && str(e.name, 120)) b.name = str(e.name, 120);
+  if (typeof e.phone === 'string') b.phone = str(e.phone, 30);
+  if (typeof e.email === 'string') b.email = str(e.email, 160);
+  if (isDate(e.date)) b.date = e.date;
+  if (isTime(e.start)) b.start = e.start;
+  if (isTime(e.end)) b.end = e.end;
+  if (typeof e.purpose === 'string') b.purpose = str(e.purpose, 160);
+  if (typeof e.participants === 'string') b.participants = str(e.participants, 30);
+  if (b.date + '|' + b.start + '|' + b.end !== slotBefore && b.windowId) {
+    const avail = await readAvail();
+    if (releaseHold(avail, id)) await kvSet(AVAIL_KEY, avail);
+    b.windowId = '';
+    b.holdUntil = null;
+  }
+}
+
+/* Clauses the studio reworded for this one contract: { "3.1": "new text" }.
+   An empty text drops the clause. Plain text only; /contract renders it with
+   textContent, so nothing typed here can become markup. */
+export function cleanClauses(c) {
+  const out = {};
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return out;
+  for (const [k, v] of Object.entries(c).slice(0, 60)) {
+    if (/^[1-9]\.\d{1,2}$/.test(k) && typeof v === 'string') out[k] = multiline(v, 1200);
+  }
+  return out;
+}
+
 /* Everything the holder of the contract link may see about a booking. The
    full ID number is not in here — only its last four digits. The signature
    image is, because /contract renders the signed agreement back to the
@@ -79,6 +114,8 @@ const publicView = (b, id) => ({
   studioSigned: Boolean(b.studioSigned),
   studioSignedAt: b.studioSignedAt || null,
   holdUntil: b.holdUntil || null,
+  clauses: b.clauses || {},
+  rev: b.rev || 0,
 });
 
 async function readAvail() {
@@ -237,6 +274,11 @@ export default async function handler(req) {
     if (status !== 'sent') {
       return Response.json({ error: 'not open for signing', status }, { status: 409 });
     }
+    /* the studio may edit a contract that is already out. A signature given on
+       a page opened before the edit is for terms that no longer stand. */
+    if ((b.rev || 0) !== (Number(body.rev) || 0)) {
+      return Response.json({ error: 'contract changed' }, { status: 409 });
+    }
 
     const sig = String(body.signature || '');
     if (!sig.startsWith('data:image/png;base64,') || sig.length > 300000) {
@@ -325,28 +367,9 @@ export default async function handler(req) {
        nonprofit pays only the operating costs (the price above) */
     if (typeof body.npo === 'boolean') b.npo = body.npo;
     if (typeof body.note === 'string') b.studioNote = multiline(body.note, 1500);
-    /* Full edit: the studio may also fix the renter's details and the slot.
-       Moving the date or hours frees the calendar window this request was
-       holding, because the hold belongs to the old slot. The panel tells her
-       to lock the new day by hand. */
-    const e = body.details && typeof body.details === 'object' ? body.details : null;
-    if (e) {
-      const slotBefore = b.date + '|' + b.start + '|' + b.end;
-      if (typeof e.name === 'string' && str(e.name, 120)) b.name = str(e.name, 120);
-      if (typeof e.phone === 'string') b.phone = str(e.phone, 30);
-      if (typeof e.email === 'string') b.email = str(e.email, 160);
-      if (isDate(e.date)) b.date = e.date;
-      if (isTime(e.start)) b.start = e.start;
-      if (isTime(e.end)) b.end = e.end;
-      if (typeof e.purpose === 'string') b.purpose = str(e.purpose, 160);
-      if (typeof e.participants === 'string') b.participants = str(e.participants, 30);
-      if (b.date + '|' + b.start + '|' + b.end !== slotBefore && b.windowId) {
-        const avail = await readAvail();
-        if (releaseHold(avail, id)) await kvSet(AVAIL_KEY, avail);
-        b.windowId = '';
-        b.holdUntil = null;
-      }
-    }
+    // full edit: the studio may also fix the renter's details and the slot
+    if (body.details && typeof body.details === 'object') await applyDetails(b, id, body.details);
+    b.rev = (b.rev || 0) + 1;
     /* Re-approving something already signed re-issues it for signature: the
        renter signed the previous terms, and that signature cannot be carried
        over onto new ones. It is voided here and asked for again. */
@@ -368,6 +391,48 @@ export default async function handler(req) {
     // mail:false = Hefziba prepares it for Hila's OK first (16.11.2026), no mail to the renter
     const mailed = mailReady() && body.mail !== false ? await contractToClient(b, id) : false;
     return Response.json({ ok: true, status: b.status, holdUntil: b.holdUntil, mailed });
+  }
+
+  /* ---- 3b. studio edits the contract by hand and only saves it ----
+     Nothing is sent and the status does not move. Closed to anything already
+     signed: a signature cannot be carried over to new terms, so that goes
+     through approve, which voids it and asks again. */
+  if (body.action === 'edit') {
+    const status = deriveStatus(b);
+    if (status !== 'requested' && status !== 'sent') {
+      return Response.json({ error: 'not editable', status }, { status: 409 });
+    }
+    const d = body.data && typeof body.data === 'object' ? body.data : {};
+    await applyDetails(b, id, d);
+    if (typeof d.price === 'string') b.price = str(d.price, 30);
+    if (typeof d.note === 'string') b.studioNote = multiline(d.note, 1500);
+    if (d.clauses) b.clauses = cleanClauses(d.clauses);
+    b.rev = (b.rev || 0) + 1;
+    if (!(await kvSet('booking:' + id, b))) {
+      return Response.json({ error: 'store write failed' }, { status: 500 });
+    }
+    return Response.json({ ok: true, status, rev: b.rev });
+  }
+
+  /* ---- 3c. the event is over: file it away, or take it back out ---- */
+  if (body.action === 'done' || body.action === 'reopen') {
+    const status = deriveStatus(b);
+    if (body.action === 'done') {
+      if (status === 'done' || status === 'declined') {
+        return Response.json({ error: 'already closed', status }, { status: 409 });
+      }
+      b.statusBefore = status;
+      b.status = 'done';
+      b.doneAt = new Date().toISOString();
+    } else {
+      if (status !== 'done') return Response.json({ error: 'not done', status }, { status: 409 });
+      b.status = b.statusBefore || 'requested';
+      b.doneAt = null;
+    }
+    if (!(await kvSet('booking:' + id, b))) {
+      return Response.json({ error: 'store write failed' }, { status: 500 });
+    }
+    return Response.json({ ok: true, status: b.status });
   }
 
   /* ---- 4. studio countersigns: the day is now taken ---- */

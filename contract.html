@@ -59,6 +59,26 @@ h2{
 p, li{ margin-bottom:.5rem; }
 ol{ padding-inline-start:1.2rem; }
 .fill{ background:#f6f3ec; padding:0 .35em; font-weight:600; }
+li.strong{ font-weight:700; }
+/* ---- the studio editing this contract by hand ---- */
+.edit-bar{ display:none; }
+.editing .edit-bar{
+  display:flex; flex-wrap:wrap; gap:.6rem; align-items:center;
+  position:sticky; top:0; z-index:5; background:#fff; border:1px solid var(--line);
+  padding:.8rem 1rem; margin-bottom:1rem;
+}
+.edit-bar button{ font:inherit; font-size:.92rem; font-weight:600; cursor:pointer; padding:.55rem 1.1rem; border:1px solid var(--line); background:#fff; color:var(--ink); }
+.edit-bar button.main{ background:var(--ok); border-color:var(--ok); color:#fff; }
+.edit-bar button:disabled{ opacity:.5; cursor:default; }
+.edit-bar p{ flex-basis:100%; font-size:.88rem; color:var(--soft); line-height:1.5; }
+.edit-bar p.err{ color:#b3261e; font-weight:600; }
+.edit-bar p.ok{ color:var(--ok); font-weight:600; }
+.editing [data-c]{ background:#fffbe9; box-shadow:0 0 0 3px #fffbe9; outline:1px dashed rgba(25,22,17,.28); outline-offset:3px; margin-bottom:.55rem; cursor:text; }
+.editing [data-c]:focus{ outline:2px solid var(--accent); background:#fff; }
+.editing [data-c]:empty::before{ content:'הסעיף לא יופיע בחוזה'; color:var(--soft); font-weight:400; }
+.editing .fill input{ font:inherit; font-weight:600; padding:.15rem .4rem; border:1px solid rgba(25,22,17,.35); background:#fff; max-width:100%; }
+.editing #c-note{ background:#fff; border:1px solid rgba(25,22,17,.35); width:100%; font:inherit; min-height:7rem; display:block; resize:vertical; }
+.editing .doc-tools, .editing #signBox, .editing .notice, .editing .studio-sign-row, .editing .reveal-row{ display:none; }
 /* free text, so it has to keep the line breaks it was typed with */
 .note-body{ white-space:pre-wrap; padding:.7rem .9rem; background:#f6f3ec; }
 .sig{
@@ -174,6 +194,14 @@ ol{ padding-inline-start:1.2rem; }
   <button type="button" id="printBtn">הדפסה / שמירה כ-PDF</button>
 </div>
 
+<!-- only when the studio opened this from the panel to edit it (?edit=1) -->
+<div class="outside edit-bar" id="editBar">
+  <button type="button" class="main" id="editSave">שמירה</button>
+  <button type="button" id="editSend">שמירה ומעבר לשליחה ללקוח</button>
+  <button type="button" id="editBack">חזרה לפאנל</button>
+  <p id="editMsg">אפשר לשנות את הפרטים ואת הסעיפים הצהובים. סעיף שמוחקים את כל הטקסט שלו לא יופיע בחוזה. השינויים חלים רק על החוזה הזה, ושמירה לא שולחת כלום ללקוח.</p>
+</div>
+
 <!-- The agreement is written below as one continuous document; paginate()
      pours it into these sheets at load. -->
 <div id="pages"></div>
@@ -191,7 +219,7 @@ ol{ padding-inline-start:1.2rem; }
 
 <h2>1. מהות ההסכם</h2>
 <ol>
-  <li>המשכיר מעמיד לרשות השוכר את חלל הסטודיו שבכתובת מגן אברהם 6, תל אביב (להלן: "החלל"), לשימוש חד-פעמי במועד ובשעות המפורטים להלן.</li>
+  <li data-c="1.1">המשכיר מעמיד לרשות השוכר את חלל הסטודיו שבכתובת מגן אברהם 6, תל אביב (להלן: "החלל"), לשימוש חד-פעמי במועד ובשעות המפורטים להלן.</li>
   <li>מועד <span class="rw">ההשכרה</span>: <span class="fill" id="c-date">תאריך</span>, בין השעות <span class="fill" id="c-hours">שעות</span>. הגעה מוקדמת או התארכות מעבר לשעות אלו — בתיאום ובתשלום נוסף.</li>
   <li>מטרת <span class="rw">ההשכרה</span>: <span class="fill" id="c-purpose">מטרה</span>. כל שימוש אחר טעון אישור המשכיר מראש ובכתב.</li>
 </ol>
@@ -200,42 +228,42 @@ ol{ padding-inline-start:1.2rem; }
 <ol>
   <li id="priceStd">דמי ההשכרה: <span class="fill" id="c-price">סכום ₪</span> <b>בתוספת מע"מ כדין</b>.</li>
   <li id="priceNpo" hidden>השימוש בחלל ניתן <b>ללא עלות שכירות</b>. השוכר ישלם רק את עלויות התפעול של הערב, על סך <span class="fill" id="c-price-npo">₪600</span> <b>בתוספת מע"מ כדין</b>. סכום זה הוא עבור עלויות התפעול בלבד, ואינו משקף עלות השכרה של החלל.</li>
-  <li id="priceTrial">המחיר הוא <b>מחיר הרצה</b>, הניתן לתקופת ההרצה של הסטודיו בלבד. אין בו כדי לחייב את המשכיר במחיר זה בהשכרות עתידיות.</li>
-  <li>התשלום יתבצע ב<b>העברה בנקאית</b> לחשבון המשכיר.</li>
-  <li>פרטי החשבון להעברה: הילה שייר, בנק לאומי (10), סניף 861, מספר חשבון 04224270.</li>
-  <li>ההזמנה מאושרת סופית רק עם קבלת התשלום; עד אז שמורה למשכיר הזכות להציע את המועד לאחרים.</li>
+  <li data-c="2.3" id="priceTrial">המחיר הוא <b>מחיר הרצה</b>, הניתן לתקופת ההרצה של הסטודיו בלבד. אין בו כדי לחייב את המשכיר במחיר זה בהשכרות עתידיות.</li>
+  <li data-c="2.4">התשלום יתבצע ב<b>העברה בנקאית</b> לחשבון המשכיר.</li>
+  <li data-c="2.5">פרטי החשבון להעברה: הילה שייר, בנק לאומי (10), סניף 861, מספר חשבון 04224270.</li>
+  <li class="strong" data-c="2.6">ההזמנה מאושרת סופית רק עם קבלת התשלום; עד אז שמורה למשכיר הזכות להציע את המועד לאחרים.</li>
 </ol>
 
 <h2>3. ביטולים ושינויים</h2>
 <ol>
-  <li>ביטול עד 14 ימים לפני המועד — החזר מלא.</li>
-  <li>ביטול בין 14 ל-7 ימים לפני המועד — חיוב של 50% <span class="rw-fee">מדמי ההשכרה</span>.</li>
-  <li>ביטול בתוך 7 ימים מהמועד — חיוב מלא.</li>
-  <li>שינוי מועד, בכפוף לזמינות, יתואם מול המשכיר ללא חיוב נוסף עד 7 ימים לפני המועד.</li>
+  <li data-c="3.1">ביטול עד 14 ימים לפני המועד — החזר מלא.</li>
+  <li data-c="3.2">ביטול בין 14 ל-7 ימים לפני המועד — חיוב של 50% <span class="rw-fee">מדמי ההשכרה</span>.</li>
+  <li data-c="3.3">ביטול בתוך 7 ימים מהמועד — חיוב מלא.</li>
+  <li data-c="3.4">שינוי מועד, בכפוף לזמינות, יתואם מול המשכיר ללא חיוב נוסף עד 7 ימים לפני המועד.</li>
 </ol>
 
 <h2>4. כשרות והתנהלות בחלל</h2>
 <ol>
-  <li>המתחם כשר. הכנסת מזון ומשקאות לחלל כפופה לאישור המשכיר מראש.</li>
-  <li>השוכר מתחייב לשמור על החלל, הציוד והריהוט, ולהשיבם בתום <span class="rw">ההשכרה</span> במצב שקיבלם, נקיים ותקינים.</li>
-  <li>העישון בחלל אסור. השמעת מוזיקה ורמות רעש — בהתאם להנחיות המשכיר ולכל דין.</li>
-  <li>אין לתלות, להדביק או לקדוח בקירות ללא אישור מראש.</li>
+  <li data-c="4.1">המתחם כשר. הכנסת מזון ומשקאות לחלל כפופה לאישור המשכיר מראש.</li>
+  <li data-c="4.2">השוכר מתחייב לשמור על החלל, הציוד והריהוט, ולהשיבם בתום <span class="rw">ההשכרה</span> במצב שקיבלם, נקיים ותקינים.</li>
+  <li data-c="4.3">העישון בחלל אסור. השמעת מוזיקה ורמות רעש — בהתאם להנחיות המשכיר ולכל דין.</li>
+  <li data-c="4.4">אין לתלות, להדביק או לקדוח בקירות ללא אישור מראש.</li>
   <li>מספר המשתתפים: <span class="fill" id="c-participants">מס׳</span>, בהתאם לאופי האירוע ולהנחיות המשכיר.</li>
-  <li id="mediaClause" hidden>המשכיר יקבל לידיו את כל החומרים שיצולמו בחלל במהלך <span class="rw">ההשכרה</span>, ויהיה רשאי להשתמש בהם. בהעלאת חומרים מצולמים לרשתות החברתיות, השוכר מתחייב לתת קרדיט לסטודיו תות (תיוג).</li>
+  <li data-c="4.6" id="mediaClause" hidden>המשכיר יקבל לידיו את כל החומרים שיצולמו בחלל במהלך <span class="rw">ההשכרה</span>, ויהיה רשאי להשתמש בהם. בהעלאת חומרים מצולמים לרשתות החברתיות, השוכר מתחייב לתת קרדיט לסטודיו תות (תיוג).</li>
 </ol>
 
 <h2>5. אחריות</h2>
 <ol>
-  <li>השוכר אחראי לכל נזק שייגרם לחלל, לציוד או לצד שלישי במהלך <span class="rw">ההשכרה</span>, לרבות על ידי אורחיו או ספקים מטעמו.</li>
-  <li>ציוד שהוכנס לחלל על ידי השוכר — באחריותו הבלעדית. המשכיר אינו אחראי לאובדן, גניבה או נזק לציוד זה.</li>
-  <li>נזק שיתגלה בתום <span class="rw">ההשכרה</span> יחויב לפי עלות תיקונו בפועל.</li>
+  <li data-c="5.1">השוכר אחראי לכל נזק שייגרם לחלל, לציוד או לצד שלישי במהלך <span class="rw">ההשכרה</span>, לרבות על ידי אורחיו או ספקים מטעמו.</li>
+  <li data-c="5.2">ציוד שהוכנס לחלל על ידי השוכר — באחריותו הבלעדית. המשכיר אינו אחראי לאובדן, גניבה או נזק לציוד זה.</li>
+  <li data-c="5.3">נזק שיתגלה בתום <span class="rw">ההשכרה</span> יחויב לפי עלות תיקונו בפועל.</li>
 </ol>
 
 <h2>6. שונות</h2>
 <ol>
-  <li>השוכר אינו רשאי להעביר את זכויותיו לפי הסכם זה לאחר.</li>
-  <li>הסכם זה, על נספחיו, ממצה את מלוא המוסכם בין הצדדים.</li>
-  <li>סמכות השיפוט הבלעדית: בתי המשפט בתל אביב-יפו.</li>
+  <li data-c="6.1">השוכר אינו רשאי להעביר את זכויותיו לפי הסכם זה לאחר.</li>
+  <li data-c="6.2">הסכם זה, על נספחיו, ממצה את מלוא המוסכם בין הצדדים.</li>
+  <li data-c="6.3">סמכות השיפוט הבלעדית: בתי המשפט בתל אביב-יפו.</li>
 </ol>
 
 <!-- Whatever the studio added when it approved the request: what was agreed on
@@ -400,7 +428,13 @@ function fmtDate(iso) {
   return new Date(iso + 'T00:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+const stdText = {};
+const tidy = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+const editing = Boolean(bid) && qs.get('edit') === '1';
+let contractRev = 0;
+
 function applyData(d) {
+  contractRev = d.rev || 0;
   fill('c-name', d.name);
   fill('c-idnum', d.idnum);
   fill('c-date', fmtDate(d.date));
@@ -422,6 +456,15 @@ function applyData(d) {
     document.querySelectorAll('.rw-fee').forEach((el) => { el.textContent = 'מעלויות התפעול'; });
   }
   fill('c-participants', d.participants);
+  // the standard wording, kept so the editor can tell what was really changed
+  document.querySelectorAll('[data-c]').forEach((li) => {
+    const key = li.dataset.c;
+    stdText[key] = tidy(li.textContent);
+    if (!d.clauses || typeof d.clauses[key] !== 'string') return;
+    if (d.clauses[key]) li.textContent = d.clauses[key];
+    else if (editing) li.textContent = '';
+    else li.remove();
+  });
   if (d.studioNote) {
     // textContent, so anything typed in the panel stays text and never markup
     $('c-note').textContent = d.studioNote;
@@ -513,6 +556,7 @@ $('signBtn').addEventListener('click', async () => {
       body: JSON.stringify({
         action: 'sign',
         id: bid,
+        rev: contractRev,
         idnum: $('idnumInput').value.trim(),
         signature: sigPad.toDataURL('image/png'),
       }),
@@ -520,7 +564,9 @@ $('signBtn').addEventListener('click', async () => {
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
       $('signMsg').className = 'err';
-      $('signMsg').textContent = res.status === 409
+      $('signMsg').textContent = data.error === 'contract changed'
+        ? 'ההסכם עודכן מאז שפתחתם אותו. רעננו את העמוד, קראו את הנוסח המעודכן וחתמו.'
+        : res.status === 409
         ? 'ההסכם כבר נחתם, או שאינו פתוח לחתימה. רעננו את העמוד.'
         : 'החתימה לא נשמרה. נסו שוב, או כתבו לנו ל-tutlavi.studio@gmail.com';
       btn.disabled = false;
@@ -536,9 +582,112 @@ $('signBtn').addEventListener('click', async () => {
   }
 });
 
+function addStamp(b) {
+  const st = document.createElement('div');
+  st.className = 'stamp';
+  st.textContent = 'סטודיו תות · אושר ונחתם ' +
+    new Date(b.studioSignedAt).toLocaleDateString('he-IL');
+  $('studioBox').insertBefore(st, $('studioBox').firstChild);
+}
+
+/* ---------- editing by hand (studio only, opened from the panel) ---------- */
+function studioKey() {
+  for (const box of ['sessionStorage', 'localStorage']) {
+    try { const k = window[box].getItem('tut-admin-key'); if (k) return k; } catch {}
+  }
+  return '';
+}
+
+function startEdit(b) {
+  const key = studioKey();
+  const status = b.status || 'requested';
+  const back = () => { location.href = '/admin?tab=book'; };
+  if (!key) { location.href = '/admin?tab=book'; return; }
+  document.body.classList.add('editing');
+  $('docStatus').textContent = 'עריכת החוזה';
+  $('editBack').addEventListener('click', () => {
+    if (!dirty || confirm('יש שינויים שלא נשמרו. לצאת בלי לשמור?')) { dirty = false; back(); }
+  });
+  let dirty = false;
+  const say = (cls, text) => { $('editMsg').className = cls; $('editMsg').textContent = text; };
+  if (status !== 'requested' && status !== 'sent') {
+    $('editSave').hidden = $('editSend').hidden = true;
+    say('err', 'החוזה הזה כבר נחתם או נסגר, ולכן אי אפשר לשנות אותו מכאן. כדי לשנות חוזה חתום, לוחצים בפאנל על "תיקון תנאים", והלקוח יחתום מחדש.');
+    return;
+  }
+
+  const inputs = {};
+  const field = (box, name, type, value, size) => {
+    const i = document.createElement('input');
+    i.type = type; i.value = value || ''; i.setAttribute('aria-label', name);
+    if (size) i.size = size;
+    inputs[name] = i;
+    box.append(i);
+  };
+  const open = (id, name, type, value, size) => { $(id).textContent = ''; field($(id), name, type, value, size); };
+  open('c-name', 'name', 'text', b.name, 20);
+  open('c-date', 'date', 'date', b.date);
+  open('c-hours', 'start', 'time', b.start);
+  $('c-hours').append(' עד ');
+  field($('c-hours'), 'end', 'time', b.end);
+  open('c-purpose', 'purpose', 'text', b.purpose, 24);
+  open(b.npo ? 'c-price-npo' : 'c-price', 'price', 'text', b.price || (b.npo ? '₪600' : '₪2,500'), 12);
+  open('c-participants', 'participants', 'text', b.participants, 8);
+  const note = document.createElement('textarea');
+  note.id = 'c-note'; note.value = b.studioNote || '';
+  note.placeholder = 'כאן אפשר להוסיף סעיפים או סיכומים. אם משאירים ריק, החלק הזה לא יופיע בחוזה.';
+  note.setAttribute('aria-label', 'סיכומים נוספים');
+  $('c-note').replaceWith(note);
+  $('noteSection').hidden = false;
+
+  const clauses = [...document.querySelectorAll('[data-c]')].filter((li) => !li.hidden);
+  clauses.forEach((li) => {
+    li.contentEditable = 'true';
+    li.setAttribute('role', 'textbox');
+    li.addEventListener('paste', (e) => {
+      e.preventDefault();
+      document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain').replace(/\s+/g, ' '));
+    });
+    li.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); li.blur(); } });
+    li.addEventListener('blur', () => { if (!tidy(li.textContent)) li.textContent = ''; });
+  });
+  document.addEventListener('input', () => { dirty = true; });
+  window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+
+  async function save() {
+    const v = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()]));
+    if (!v.name || !v.date) { say('err', 'חסר שם או תאריך.'); return false; }
+    if (v.start && v.end && v.end <= v.start) { say('err', 'שעת הסיום צריכה להיות אחרי שעת ההתחלה.'); return false; }
+    // only what differs from the standard wording is stored with this contract
+    const changed = {};
+    clauses.forEach((li) => { const t = tidy(li.textContent); if (t !== stdText[li.dataset.c]) changed[li.dataset.c] = t; });
+    $('editSave').disabled = $('editSend').disabled = true;
+    say('', 'שומר…');
+    try {
+      const res = await fetch('/api/booking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': key },
+        body: JSON.stringify({ action: 'edit', id: bid, data: { ...v, note: note.value.trim(), clauses: changed } }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.ok) {
+        say('err', res.status === 409 ? 'החוזה נחתם או נסגר בינתיים, ולכן השינוי לא נשמר.' : res.status === 401 ? 'צריך להיכנס שוב לפאנל. השינוי לא נשמר.' : 'השמירה לא הצליחה. נסי שוב.');
+        return false;
+      }
+      dirty = false;
+      say('ok', status === 'sent' ? 'נשמר ✓ הקישור שכבר נשלח ללקוח מציג עכשיו את הנוסח המעודכן.' : 'נשמר ✓ עוד לא נשלח כלום ללקוח.');
+      return true;
+    } catch { say('err', 'אין חיבור לאינטרנט. השינוי לא נשמר.'); return false; }
+    finally { $('editSave').disabled = $('editSend').disabled = false; }
+  }
+  $('editSave').addEventListener('click', save);
+  $('editSend').addEventListener('click', async () => { if (await save()) location.href = '/admin?send=' + bid; });
+}
+
 /* ---------- routing by booking state ---------- */
 function render(b) {
   applyData(b);
+  if (editing) { startEdit(b); return; }
 
   if (b.signature) {
     const img = new Image();
@@ -555,11 +704,7 @@ function render(b) {
   if (status === 'confirmed') {
     $('docStatus').textContent = 'נחתם על ידי שני הצדדים';
     $('docStatus').className = 'status done';
-    const st = document.createElement('div');
-    st.className = 'stamp';
-    st.textContent = 'סטודיו תות · אושר ונחתם ' +
-      new Date(b.studioSignedAt).toLocaleDateString('he-IL');
-    $('studioBox').insertBefore(st, $('studioBox').firstChild);
+    addStamp(b);
     $('revealRow').hidden = false;
     return;
   }
@@ -579,6 +724,12 @@ function render(b) {
     $('docStatus').className = 'status signed';
     $('signBox').hidden = false;
     sigSize();
+    return;
+  }
+
+  if (status === 'done') {
+    $('docStatus').textContent = 'ההזמנה הסתיימה';
+    if (b.studioSigned && b.studioSignedAt) addStamp(b);
     return;
   }
 
@@ -605,7 +756,7 @@ if (bid) {
     .catch(() => { $('docStatus').textContent = 'שגיאה בטעינה'; })
     // only once the real names, dates and clauses are in place — they are what
     // decides where the pages break
-    .finally(paginate);
+    .finally(() => { if (!editing) paginate(); });
 } else {
   /* No ?bid= — this is the blank template. The old localStorage preview
      handoff is gone with the one-pass form: the contract is now only ever

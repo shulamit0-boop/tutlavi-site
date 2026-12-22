@@ -16,7 +16,7 @@ process.env.KV_REST_API_URL = 'http://127.0.0.1:9';
 process.env.KV_REST_API_TOKEN = 'unusable';
 
 const { default: content } = await import('../api/content.mjs');
-const { default: booking } = await import('../api/booking.mjs');
+const { default: booking, cleanClauses } = await import('../api/booking.mjs');
 const { default: register } = await import('../api/register.mjs');
 const { default: availability } = await import('../api/availability.mjs');
 const { default: calendar } = await import('../api/calendar.mjs');
@@ -169,4 +169,17 @@ test('vivian: the sign-up list needs the key to read, edit or delete', async () 
   // a public sign-up without a real phone is refused, not stored
   assert.equal((await vivian(json('/api/vivian', 'POST', { name: 'x', phone: '12' }))).status, 400);
   assert.deepEqual(cleanInterests(['סירופים', 'סירופים', ' יין מתובל ']), ['סירופים', 'יין מתובל']);
+});
+
+test('booking: editing a contract and filing it away are studio-only', async () => {
+  for (const action of ['edit', 'done', 'reopen']) {
+    assert.equal((await booking(json('/api/booking', 'POST', { action, id: 'abcdef1' }))).status, 401);
+    assert.equal((await booking(json('/api/booking', 'POST', { action, id: 'abcdef1' }, WRONG))).status, 401);
+  }
+});
+
+test('booking: only known clause numbers and plain strings are kept', () => {
+  assert.deepEqual(cleanClauses({ '3.1': 'נוסח', '3.2': '', x: 'no', '__proto__.1': 'no', '4.1': { a: 1 } }), { '3.1': 'נוסח', '3.2': '' });
+  assert.deepEqual(cleanClauses(['a']), {});
+  assert.deepEqual(cleanClauses(null), {});
 });

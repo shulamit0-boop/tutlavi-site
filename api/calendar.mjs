@@ -72,7 +72,7 @@ export function buildIcs(bookings) {
     // confirmed rentals are real events; anything still in flight goes in as
     // TENTATIVE so the studio can see the slot is spoken for without it
     // looking like a done deal
-    const tentative = status !== 'confirmed';
+    const tentative = status !== 'confirmed' && status !== 'done';
 
     const title = (tentative ? '(טרם אושר) ' : '') + 'השכרת חלל — ' + (b.name || 'ללא שם');
     const desc = [

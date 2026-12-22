@@ -255,6 +255,7 @@ svg.i{ width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.8
 .status.st-sent{ background:var(--honey-bg); color:var(--honey); }
 .status.st-signed{ background:var(--sky-bg); color:var(--sky); }
 .status.st-confirmed{ background:var(--mint-bg); color:var(--mint); }
+.status.st-done{ background:#e6ece4; color:#4c6152; }
 .status.st-declined{ background:#e2dbd2; color:#5c544d; }
 /* on a phone each row becomes a small card: the columns stack */
 @media (max-width:700px){
@@ -340,6 +341,7 @@ body.dragging, body.dragging *{ cursor:grabbing !important; user-select:none; }
 .dchip.st-sent{ background:var(--honey-bg); color:var(--honey); }
 .dchip.st-signed{ background:var(--sky-bg); color:var(--sky); }
 .dchip.st-confirmed{ background:var(--mint-bg); color:var(--mint); }
+.dchip.st-done{ background:#e6ece4; color:#4c6152; }
 .dchip.st-declined{ background:#e2dbd2; color:#5c544d; text-decoration:line-through; }
 .dchip.bkchip{ cursor:pointer; }
 .dchip.bkchip:hover{ filter:brightness(.95); }
@@ -404,6 +406,7 @@ body.dragging, body.dragging *{ cursor:grabbing !important; user-select:none; }
 .c-sent{ background:var(--honey); color:#fff; }
 .c-signed{ background:var(--sky); color:#fff; }
 .c-confirmed{ background:var(--mint); color:#fff; }
+.c-done{ background:#a9bcae; color:#fff; }
 .c-declined{ background:#d8d0c7; color:#5c544d; text-decoration:line-through; }
 /* open calendar windows: light, coloured by kind */
 .k-eve{ --k:#7a4fb0; --kb:#efe7fa; }
@@ -676,6 +679,7 @@ body.dragging, body.dragging *{ cursor:grabbing !important; user-select:none; }
         <span><i style="background:var(--honey-bg);border:1px solid #f0d9a6"></i>נשלח לחתימה</span>
         <span><i style="background:var(--sky-bg);border:1px solid #c5d6ee"></i>הלקוח חתם</span>
         <span><i style="background:var(--mint-bg);border:1px solid #bfe3cc"></i>סגור ומאושר</span>
+        <span><i style="background:#e6ece4;border:1px solid #c9d6cc"></i>היה ונסגר</span>
         <span><i style="background:#e2dbd2"></i>נדחה או בוטל</span>
       </div>
     </div>
@@ -695,6 +699,7 @@ body.dragging, body.dragging *{ cursor:grabbing !important; user-select:none; }
             <option value="sent">נשלח לחתימה</option>
             <option value="signed">הלקוח חתם</option>
             <option value="confirmed">סגור ומאושר</option>
+            <option value="done">היה ונסגר</option>
             <option value="declined">נדחו או בוטלו</option>
           </select>
         </label>
@@ -735,6 +740,7 @@ body.dragging, body.dragging *{ cursor:grabbing !important; user-select:none; }
           <span><i class="c-sent"></i>נשלח לחתימה</span>
           <span><i class="c-signed"></i>הלקוח חתם</span>
           <span><i class="c-confirmed"></i>סגור ומאושר</span>
+          <span><i class="c-done"></i>היה ונסגר</span>
           <span><i class="c-win k-eve"></i>ערב פנוי</span>
           <span><i class="c-win k-shoot"></i>יום צילום פנוי</span>
           <span><i class="c-win k-morn"></i>בוקר פנוי</span>
@@ -2148,7 +2154,7 @@ function renderBookCal() {
 }
 
 /* the status of one lead, in the singular */
-const STATUS_LABEL = { requested: 'בקשה חדשה', sent: 'נשלח לחתימה', signed: 'הלקוח חתם', confirmed: 'סגור ומאושר', declined: 'נדחה או בוטל' };
+const STATUS_LABEL = { requested: 'בקשה חדשה', sent: 'נשלח לחתימה', signed: 'הלקוח חתם', confirmed: 'סגור ומאושר', done: 'היה ונסגר', declined: 'נדחה או בוטל' };
 function statusTitle(s) { return STATUS_LABEL[s] || ''; }
 
 function setBookDay(dIso) {
@@ -2181,13 +2187,13 @@ function renderBoard() {
   wrap.innerHTML = '';
   const everything = bookings.filter((b) => !pendingDelete.has(b.id));
   let visible = bookDay ? everything.filter((b) => b.date === bookDay) : everything;
-  if (bookStatusFilter === 'active') visible = visible.filter((b) => b.status !== 'declined');
+  if (bookStatusFilter === 'active') visible = visible.filter((b) => b.status !== 'declined' && b.status !== 'done');
   else if (bookStatusFilter) visible = visible.filter((b) => b.status === bookStatusFilter);
   $('bookFilter').hidden = !bookDay;
   if (bookDay) $('bookFilterText').textContent = 'מציג רק את ' + heDate(bookDay);
 
   // what needs a hand comes first, then by date; declined sink to the bottom
-  const rank = { requested: 0, signed: 1, sent: 2, confirmed: 3, declined: 4 };
+  const rank = { requested: 0, signed: 1, sent: 2, confirmed: 3, done: 4, declined: 5 };
   visible.sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || (a.date || '').localeCompare(b.date || '') || (a.start || '').localeCompare(b.start || ''));
 
   if (!visible.length) {
@@ -2218,7 +2224,7 @@ function bookingRow(b) {
     msg.addEventListener('click', () => msg.classList.toggle('open'));
     who.append(msg);
   }
-  if (b.idnum && (b.status === 'signed' || b.status === 'confirmed')) who.append(h('span', { class: 'sub', text: 'ת.ז / ח.פ: ' + b.idnum }));
+  if (b.idnum && (b.status === 'signed' || b.status === 'confirmed' || b.status === 'done')) who.append(h('span', { class: 'sub', text: 'ת.ז / ח.פ: ' + b.idnum }));
   if (b.status === 'declined' && b.declineReason) who.append(h('span', { class: 'sub', text: 'סיבה: ' + b.declineReason }));
   if (b.status === 'signed' && b.holdUntil) who.append(h('span', { class: 'sub hold', text: 'שמור עד ' + heShort(b.holdUntil.slice(0, 10)) }));
   row.append(who);
@@ -2246,20 +2252,32 @@ function bookingRow(b) {
 
   const acts = h('div', { class: 'acts' });
   const btn = (label, cls, fn) => acts.append(h('button', { class: 'btn sm ' + cls, onclick: fn }, label));
+  /* the contract itself, open for editing: saves without sending. Same tab, so
+     the key that this tab holds is there too */
+  const editBtn = () => btn('עריכת החוזה', 'soft', () => { location.href = link + '&edit=1'; });
+  const invoiceBtn = () => {
+    if (b.invoice) acts.append(h('a', { class: 'btn sm soft', href: b.invoice.view ? '/invoice?v=' + b.invoice.view : (b.invoice.url || '#'), target: '_blank', rel: 'noopener', title: 'נשלחה ' + heShort((b.invoice.at || '').slice(0, 10)) }, 'חשבונית ' + (b.invoice.number || '✓')));
+    else btn('חשבונית', 'mint', () => invoiceFlow(b));
+  };
   if (b.status === 'requested') {
     btn('אישור ושליחת חוזה', 'mint', () => approveFlow(b));
+    editBtn();
     btn('דחייה', 'danger-soft', () => declineFlow(b));
   } else if (b.status === 'sent') {
     if (b.phone) btn('לשלוח בוואטסאפ', 'mint', () => sendWhatsApp(b, link));
-    btn('עריכה ושליחה', 'soft', () => approveFlow(b));
+    editBtn();
   } else if (b.status === 'signed') {
     btn('חתימה וסגירה', 'mint', () => signFlow(b));
     btn('תיקון תנאים', 'soft', () => approveFlow(b));
   } else if (b.status === 'confirmed') {
-    if (b.invoice) acts.append(h('a', { class: 'btn sm soft', href: b.invoice.view ? '/invoice?v=' + b.invoice.view : (b.invoice.url || '#'), target: '_blank', rel: 'noopener', title: 'נשלחה ' + heShort((b.invoice.at || '').slice(0, 10)) }, 'חשבונית ' + (b.invoice.number || '✓')));
-    else btn('חשבונית', 'mint', () => invoiceFlow(b));
+    invoiceBtn();
     btn('ביטול', 'quiet', () => declineFlow(b));
+  } else if (b.status === 'done') {
+    if (b.studioSigned || b.invoice) invoiceBtn();
+    btn('החזרה לרשימה', 'quiet', () => reopenFlow(b));
   }
+  // the day has come: it can be filed away instead of deleted
+  if (b.status !== 'done' && b.status !== 'declined' && b.date && b.date <= tIso) btn('היה ונסגר', 'soft', () => doneFlow(b));
   acts.append(h('a', { class: 'icon-btn', href: link, target: '_blank', rel: 'noopener', title: 'פתיחת ההסכם', 'aria-label': 'פתיחת ההסכם' }, icon('doc')));
   acts.append(h('button', { class: 'icon-btn del', title: 'מחיקת הבקשה', 'aria-label': 'מחיקת הבקשה', onclick: () => deleteFlow(b) }, icon('trash')));
   row.append(h('td', { class: 'acts-cell' }, acts));
@@ -2535,6 +2553,21 @@ async function signFlow(b) {
   if (!ok) return;
   const j = await bookAction('studio-sign', b.id);
   if (j) toast('נסגר! ' + heShort(b.date) + ' תפוס ביומן ✓', { ms: 5000 });
+}
+
+/* The event took place: out of the way, but kept. One tap, with a way back. */
+async function doneFlow(b) {
+  if (b.status === 'requested' || b.status === 'sent') {
+    const ok = await ask({ title: 'לסמן שהיה ונסגר?', tone: 'mint', ok: 'כן, היה ונסגר', cancel: 'עוד לא',
+      text: [b.name + ' · ' + heDate(b.date), 'החוזה הזה לא נחתם. אם האירוע לא התקיים, עדיף ' + (b.status === 'requested' ? '"דחייה"' : 'למחוק') + ', כי "היה ונסגר" נספר בהכנסות של החודש' + (b.price ? ' (' + b.price + ').' : '.')] });
+    if (!ok) return;
+  }
+  const j = await bookAction('done', b.id);
+  if (j) toast('ההשכרה של ' + (b.name || 'הלקוח') + ' סומנה "היה ונסגר" ✓', { ms: 5000 });
+}
+async function reopenFlow(b) {
+  const j = await bookAction('reopen', b.id);
+  if (j) toast('ההשכרה חזרה לסטטוס הקודם: ' + statusTitle(j.status), { ms: 5000 });
 }
 
 const DECLINE_REASONS = ['הלקוח כבר לא רלוונטי', 'התאריך תפוס', 'לא מתאים לסוג האירוע', 'המחיר לא התאים', 'אין מענה מהלקוח', 'אחר'];
@@ -2907,7 +2940,7 @@ function moneyNumbers() {
   const { start, end } = moneyRange();
   const inMonth = (d) => d >= start && d <= end;
   const vis = bookings.filter((b) => !pendingDelete.has(b.id) && inMonth(b.date || ''));
-  const rentals = vis.filter((b) => b.status === 'confirmed').sort((a, b) => a.date < b.date ? -1 : 1);
+  const rentals = vis.filter((b) => b.status === 'confirmed' || b.status === 'done').sort((a, b) => a.date < b.date ? -1 : 1);
   const coming = vis.filter((b) => b.status === 'sent' || b.status === 'signed');
   const entries = (fin?.entries || []).filter((e) => inMonth(e.date)).sort((a, b) => a.date < b.date ? -1 : 1);
   const rent = rentals.reduce((t, b) => t + priceNum(b.price), 0);
@@ -3031,7 +3064,15 @@ function start() {
   loadContent();
   let tab = IS_APP ? 'gantt' : 'home';
   try { tab = (IS_APP ? localStorage : sessionStorage).getItem('tut-admin-tab') || tab; } catch {}
+  /* /admin?tab=book opens straight on the rentals; ?send=<id> (from the contract
+     editor) also opens the send dialog of that contract */
+  const q = new URLSearchParams(location.search);
+  if (TABS.includes(q.get('tab'))) tab = q.get('tab');
+  const send = q.get('send');
+  if (send) tab = 'book';
+  if (location.search) history.replaceState(null, '', location.pathname);
   showTab(TABS.includes(tab) ? tab : 'home');
+  if (send) loadBookings().then(() => { const b = bookings.find((x) => x.id === send); if (b && (b.status === 'requested' || b.status === 'sent')) approveFlow(b); });
 }
 
 if (key()) start();
