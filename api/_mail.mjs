@@ -230,17 +230,17 @@ export function signedToStudio(b, id) {
   });
 }
 
-/* ---- 4a. the same signature, answered to the renter (22.12.2026, Hila) ----
-   Goes out by itself the moment they sign: pay by transfer, then upload the
-   receipt through the button, which opens the form on their contract page. */
-export function proofRequestToClient(b, id) {
+/* ---- 4a. signed, but no transfer receipt a day later (22.12.2026, Hila) ----
+   The receipt is asked for together with the signature; this reminds whoever
+   signed without it. The button opens the form on their contract page. */
+export function proofReminderToClient(b, id) {
   const link = `${SITE}/contract?bid=${id}&proof=1`;
   const t = bill(b);
   const pay = t.total > 0 ? `${money(t.total)} כולל מע"מ` : '';
   const html = layout({
     eyebrow: 'ההסכם נחתם',
-    title: 'תודה! נשאר רק לשריין את התאריך',
-    lead: 'החתימה שלכם התקבלה. השריון הסופי מותנה בהעברה בנקאית ובשליחת אישור ההעברה.',
+    title: 'נשאר רק לשריין את התאריך',
+    lead: 'תודה שחתמתם! עוד לא קיבלנו את אישור ההעברה. השריון הסופי מותנה בהעברה בנקאית ובשליחת אישור ההעברה.',
     body: `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:22px">
       ${rows([
@@ -257,7 +257,7 @@ export function proofRequestToClient(b, id) {
     subject: 'נשאר רק לשלוח אישור העברה · סטודיו תות',
     html,
     replyTo: STUDIO,
-    text: `תודה, החתימה שלכם התקבלה.\n${when(b)}\n${pay ? 'לתשלום: ' + pay + '\n' : ''}\nהשריון הסופי מותנה בהעברה בנקאית ובשליחת אישור ההעברה. פרטי החשבון מופיעים בהסכם.\n\nלהעלאת אישור ההעברה: ${link}\n\nסטודיו תות · מגן אברהם 6, תל אביב`,
+    text: `תודה שחתמתם! עוד לא קיבלנו את אישור ההעברה.\n${when(b)}\n${pay ? 'לתשלום: ' + pay + '\n' : ''}\nהשריון הסופי מותנה בהעברה בנקאית ובשליחת אישור ההעברה. פרטי החשבון מופיעים בהסכם.\n\nלהעלאת אישור ההעברה: ${link}\n\nסטודיו תות · מגן אברהם 6, תל אביב`,
   });
 }
 

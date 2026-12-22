@@ -8,7 +8,7 @@ import { text, multiline } from './_input.mjs';
 import { cleanCosts, withChoices, syncPrice } from '../bill.mjs';
 import {
   mailReady, newRequestToStudio, receiptToClient, contractToClient,
-  signedToStudio, confirmedToClient, enquiryToStudio, proofToStudio, proofRequestToClient,
+  signedToStudio, confirmedToClient, enquiryToStudio, proofToStudio, proofReminderToClient,
 } from './_mail.mjs';
 
 export const config = { runtime: 'edge' };
@@ -161,7 +161,7 @@ export default async function handler(req) {
         const b = await kvGet('booking:' + id);
         // the list view never needs the signature image — it is the bulk of
         // the record and would make this response enormous
-        if (b) rows.push({ ...publicView(b, id), idnum: b.idnum || '', signature: null, invoice: b.invoice || null });
+        if (b) rows.push({ ...publicView(b, id), idnum: b.idnum || '', signature: null, invoice: b.invoice || null, proofRemindedAt: b.proofRemindedAt || null });
       }
       // the panel phrases its buttons differently when it can send mail itself
       return Response.json({ ok: true, bookings: rows, mail: mailReady() }, {
@@ -324,8 +324,7 @@ export default async function handler(req) {
     if (!(await kvSet('booking:' + id, b))) {
       return Response.json({ error: 'store write failed' }, { status: 500 });
     }
-    // the studio hears about it, and the renter gets the link for the transfer receipt
-    if (mailReady()) await Promise.all([signedToStudio(b, id), proofRequestToClient(b, id)]);
+    if (mailReady()) await signedToStudio(b, id);
     return Response.json({ ok: true });
   }
 
@@ -440,6 +439,7 @@ export default async function handler(req) {
     if (b.signature) {
       b.signature = null;
       b.signedAt = null;
+      b.proofRemindedAt = null;
       // the slot was held for that signature; it goes back on the site until they sign again
       const avail = await readAvail();
       if (releaseHold(avail, id)) await kvSet(AVAIL_KEY, avail);
@@ -479,6 +479,22 @@ export default async function handler(req) {
       return Response.json({ error: 'store write failed' }, { status: 500 });
     }
     return Response.json({ ok: true, status, rev: b.rev, price: b.price });
+  }
+
+  /* ---- 3b2. signed a day ago and still no transfer receipt: one reminder ----
+     Called by the studio's server (tut_rentals.py). Every condition is checked
+     here, so calling it again, or too early, sends nothing. */
+  if (body.action === 'proof-remind') {
+    const age = Date.now() - Date.parse(b.signedAt || '');
+    const due = deriveStatus(b) === 'signed' && b.signature && !b.proofAt && !b.proofRemindedAt
+      && age >= 864e5 && b.date >= new Date().toISOString().slice(0, 10);
+    if (!due) return Response.json({ error: 'not due' }, { status: 409 });
+    if (!(await proofReminderToClient(b, id))) return Response.json({ error: 'mail failed' }, { status: 502 });
+    b.proofRemindedAt = new Date().toISOString();
+    if (!(await kvSet('booking:' + id, b))) {
+      return Response.json({ error: 'store write failed' }, { status: 500 });
+    }
+    return Response.json({ ok: true });
   }
 
   /* ---- 3c. the event is over: file it away, or take it back out ---- */

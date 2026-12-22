@@ -149,7 +149,7 @@ li.strong{ font-weight:700; }
     break-after:page; break-inside:avoid;
   }
   .sheet:last-of-type{ break-after:auto; }
-  .back, .studio-sign-row, .reveal-row, #signBox, .doc-tools, .notice{ display:none; }
+  .back, .studio-sign-row, .reveal-row, #signBox, #proofBox, .doc-tools, .notice{ display:none; }
   /* a signature must not be orphaned from the agreement it signs */
   .sig{ break-inside:avoid; }
   h2{ break-after:avoid; }
@@ -175,6 +175,14 @@ li.strong{ font-weight:700; }
 #proofMsg{ margin-top:.9rem; font-size:.95rem; line-height:1.5; min-height:1em; font-weight:600; }
 #proofMsg.err{ color:#b3261e; }
 #proofMsg.ok{ color:var(--ok); }
+/* the browser's own file button speaks the browser's language, so it is drawn here */
+.file-pick{ display:flex; align-items:center; flex-wrap:wrap; gap:.8rem; position:relative; }
+.file-pick input{ position:absolute; opacity:0; width:1px; height:1px; }
+.sign-field .file-btn{ margin:0; padding:.7rem 1.4rem; border:1px solid var(--ink); background:#fff; cursor:pointer; }
+.file-pick input:focus-visible + .file-btn{ box-shadow:0 0 0 3px rgba(169,30,28,.3); }
+.file-name{ font-size:.9rem; color:var(--soft); overflow-wrap:anywhere; min-width:0; }
+/* signing and the receipt follow the signatures directly, with no blank rest of a page between */
+@media screen{ .has-panel #pages .sheet:last-child{ min-height:0; } }
 
 /* ---- renter signing panel (shown only while the contract awaits signature) ---- */
 #signBox{
@@ -362,6 +370,16 @@ li.strong{ font-weight:700; }
     </div>
   </div>
 
+  <div class="sign-field">
+    <label for="signProof">אישור ההעברה (תמונה או PDF)</label>
+    <p class="sign-hint">השריון הסופי מותנה בהעברה. פרטי החשבון מופיעים בהסכם. כבר העברתם? צרפו כאן. אפשר גם לחתום עכשיו ולהעלות אחר כך, באותו קישור.</p>
+    <div class="file-pick">
+      <input id="signProof" type="file" accept="image/*,application/pdf">
+      <label for="signProof" class="file-btn">בחירת קובץ</label>
+      <span class="file-name" id="signProofName">לא נבחר קובץ</span>
+    </div>
+  </div>
+
   <label class="agree-row" id="agreeRow">
     <input type="checkbox" id="agreeChk">
     קראתי את ההסכם במלואו ואני מאשר/ת את תנאיו.
@@ -377,7 +395,11 @@ li.strong{ font-weight:700; }
   <p class="sign-lead">השריון הסופי מותנה בהעברה. אחרי שביצעתם אותה, צרפו כאן צילום או PDF של אישור ההעברה והוא יגיע ישירות לסטודיו.</p>
   <div class="sign-field">
     <label for="proofFile">קובץ אישור ההעברה (תמונה או PDF)</label>
-    <input id="proofFile" type="file" accept="image/*,application/pdf">
+    <div class="file-pick">
+      <input id="proofFile" type="file" accept="image/*,application/pdf">
+      <label for="proofFile" class="file-btn">בחירת קובץ</label>
+      <span class="file-name" id="proofFileName">לא נבחר קובץ</span>
+    </div>
   </div>
   <button id="proofBtn" disabled>שליחת האישור</button>
   <p id="proofMsg"></p>
@@ -721,6 +743,17 @@ $('signBtn').addEventListener('click', async () => {
   btn.disabled = true;
   $('signMsg').className = '';
   $('signMsg').textContent = 'שולח…';
+  // an unusable file is caught before the signature goes out, not after
+  let proof = null;
+  if ($('signProof').files[0]) {
+    try { proof = await readProof($('signProof').files[0]); } catch { /* reported below */ }
+    if (!proof || proof.data.length > PROOF_MAX) {
+      $('signMsg').className = 'err';
+      $('signMsg').textContent = 'קובץ אישור ההעברה לא נתמך או גדול מדי, וההסכם עוד לא נחתם. נסו תמונה או PDF קטנים יותר.';
+      btn.disabled = false;
+      return;
+    }
+  }
   try {
     const res = await fetch('/api/booking', {
       method: 'POST',
@@ -746,8 +779,14 @@ $('signBtn').addEventListener('click', async () => {
       return;
     }
     $('signMsg').className = 'ok';
+    // signed is signed: if only the receipt failed, the next screen asks for it again
+    let sent = true;
+    if (proof) {
+      $('signMsg').textContent = 'נחתם! שולחים את אישור ההעברה…';
+      sent = await sendProof(proof).then((r) => r.ok, () => false);
+    }
     $('signMsg').textContent = 'נחתם! מרעננים…';
-    setTimeout(() => location.reload(), 900);
+    setTimeout(() => location.replace('/contract?bid=' + bid + '&proof=' + (sent ? '1' : 'retry')), 900);
   } catch {
     $('signMsg').className = 'err';
     $('signMsg').textContent = 'שגיאת רשת — נסו שוב.';
@@ -923,14 +962,28 @@ function startEdit(b) {
   $('editSend').addEventListener('click', async () => { if (await save()) location.href = '/admin?send=' + bid; });
 }
 
-/* ---------- transfer receipt, shown once the renter has signed ---------- */
+/* ---------- transfer receipt: with the signature, or later on the same link ---------- */
+const PROOF_MAX = 4_000_000;   // as in api/booking.mjs
+for (const id of ['signProof', 'proofFile']) {
+  $(id).addEventListener('change', () => { $(id + 'Name').textContent = $(id).files[0]?.name || 'לא נבחר קובץ'; $(id === 'signProof' ? 'signMsg' : 'proofMsg').textContent = ''; });
+}
+const sendProof = ({ type, data }) => fetch('/api/booking', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ action: 'proof', id: bid, type, data }),
+});
 function showProof(b) {
+  document.body.classList.add('has-panel');
   $('proofBox').hidden = false;
   // the button in the mail lands here; wait for the page above to settle
-  if (new URLSearchParams(location.search).get('proof')) setTimeout(() => $('proofBox').scrollIntoView({ block: 'center' }), 300);
+  const from = new URLSearchParams(location.search).get('proof');
+  if (from) setTimeout(() => $('proofBox').scrollIntoView({ block: 'center' }), 300);
   if (b.proofAt) {
     $('proofMsg').className = 'ok';
     $('proofMsg').textContent = 'אישור ההעברה התקבל אצלנו ✓ אפשר לשלוח עוד קובץ אם צריך.';
+  } else if (from === 'retry') {
+    $('proofMsg').className = 'err';
+    $('proofMsg').textContent = 'ההסכם נחתם, אבל אישור ההעברה לא נשלח. נסו להעלות אותו שוב.';
   }
   const inp = $('proofFile');
   inp.addEventListener('change', () => { $('proofBtn').disabled = !inp.files[0]; });
@@ -942,16 +995,12 @@ function showProof(b) {
     $('proofMsg').className = '';
     $('proofMsg').textContent = 'שולח…';
     try {
-      const { type, data } = await readProof(f);
-      const res = await fetch('/api/booking', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'proof', id: bid, type, data }),
-      });
+      const res = await sendProof(await readProof(f));
       if (res.ok) {
         $('proofMsg').className = 'ok';
         $('proofMsg').textContent = 'האישור נשלח לסטודיו, תודה! ✓';
         inp.value = '';
+        $('proofFileName').textContent = 'לא נבחר קובץ';
       } else {
         $('proofMsg').className = 'err';
         $('proofMsg').textContent = res.status === 400 ? 'הקובץ לא נתמך או גדול מדי. נסו תמונה או PDF קטנים יותר.' : 'השליחה נכשלה. אפשר לשלוח את האישור במייל לסטודיו.';
@@ -1028,6 +1077,7 @@ function render(b) {
     // released for signing: this is the only state that shows the sign panel
     $('docStatus').textContent = 'ממתין לחתימתכם';
     $('docStatus').className = 'status signed';
+    document.body.classList.add('has-panel');
     $('signBox').hidden = false;
     sigSize();
     return;
