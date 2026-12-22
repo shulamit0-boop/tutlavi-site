@@ -251,6 +251,10 @@ svg.i{ width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.8
 .tbl .empty{ color:var(--faint); text-align:center; padding:2.2rem 1rem; }
 .status{ display:inline-flex; align-items:center; gap:.4rem; border-radius:999px; padding:.2rem .7rem .2rem .55rem; font-size:.82rem; font-weight:500; white-space:nowrap; }
 .status::before{ content:''; width:8px; height:8px; border-radius:50%; background:currentColor; }
+.status.pick{ position:relative; cursor:pointer; padding-inline-end:1.5rem; }
+.status.pick::after{ content:''; position:absolute; inset-inline-end:.65rem; top:50%; width:6px; height:6px; margin-top:-5px; border:solid currentColor; border-width:0 1.6px 1.6px 0; transform:rotate(45deg); }
+.status.pick select{ position:absolute; inset:-6px 0; width:100%; height:calc(100% + 12px); opacity:0; cursor:pointer; font-size:16px; }
+.status.pick:hover, .status.pick:focus-within{ box-shadow:0 0 0 2px currentColor; }
 .status.st-requested{ background:var(--berry-bg); color:var(--berry-ink); }
 .status.st-sent{ background:var(--honey-bg); color:var(--honey); }
 .status.st-signed{ background:var(--sky-bg); color:var(--sky); }
@@ -2211,12 +2215,35 @@ function renderBoard() {
   renderGantt();
 }
 
+/* the status pill is also a menu: any status can be set by hand. Nothing is sent
+   to the client. A signed contract cannot go back to "waiting for signature"
+   from here; "תיקון תנאים" does that and asks for a new signature. */
+function statusPick(b) {
+  const cur = b.status || 'requested';
+  const options = Object.keys(STATUS_LABEL).filter((s) => s === cur || !(b.signedAt && (s === 'requested' || s === 'sent')));
+  const sel = h('select', { 'aria-label': 'שינוי סטטוס של ' + (b.name || 'ההשכרה') }, options.map((s) => h('option', { value: s, text: STATUS_LABEL[s] })));
+  sel.value = cur;
+  sel.addEventListener('change', async () => {
+    const to = sel.value;
+    const note = [b.name + ' · ' + heDate(b.date), 'רק הסטטוס בפאנל משתנה. ללקוח לא נשלח כלום.'];
+    if (to === 'confirmed' && !b.studioSigned) note.push('החוזה עוד לא נחתם על ידי הסטודיו, והשינוי הזה לא מוסיף חתימה. אם נשמר חלון ביומן, הוא יסומן כתפוס.');
+    if (cur === 'confirmed' && to !== 'done') note.push('אם היום סומן כתפוס ביומן, הוא יישאר תפוס. כדי לפנות אותו: "יומן פנוי".');
+    if (to === 'sent') note.push('החוזה ייפתח לחתימה, אבל את הקישור צריך לשלוח ללקוח.');
+    if (to === 'done' && !b.studioSigned) note.push('"היה ונסגר" נספר בהכנסות של החודש.');
+    const ok = await ask({ title: 'לשנות ל"' + STATUS_LABEL[to] + '"?', tone: 'mint', ok: 'כן, לשנות', cancel: 'לא, חזרה', text: note });
+    if (!ok) { sel.value = cur; return; }
+    const j = await bookAction('set-status', b.id, { status: to });
+    if (j) toast('הסטטוס שונה ל"' + STATUS_LABEL[to] + '" ✓', { ms: 5000 });
+  });
+  return h('span', { class: 'status pick st-' + cur, title: 'לחיצה לשינוי הסטטוס' }, STATUS_LABEL[cur], sel);
+}
+
 function bookingRow(b) {
   const link = location.origin + '/contract?bid=' + b.id;
   const tIso = todayIso();
   const row = h('tr', { 'data-id': b.id, class: (b.status === 'declined' ? 'declined ' : '') + (b.date && b.date < tIso ? 'past' : '') });
 
-  row.append(h('td', {}, h('span', { class: 'status st-' + (b.status || 'requested'), text: statusTitle(b.status) })));
+  row.append(h('td', {}, statusPick(b)));
 
   const who = h('td', { class: 'who' }, h('div', { class: 'nm', text: b.name || 'ללא שם' }));
   if (b.message) {
@@ -2267,7 +2294,7 @@ function bookingRow(b) {
     if (b.phone) btn('לשלוח בוואטסאפ', 'mint', () => sendWhatsApp(b, link));
     editBtn();
   } else if (b.status === 'signed') {
-    btn('חתימה וסגירה', 'mint', () => signFlow(b));
+    if (b.signedAt) btn('חתימה וסגירה', 'mint', () => signFlow(b));
     btn('תיקון תנאים', 'soft', () => approveFlow(b));
   } else if (b.status === 'confirmed') {
     invoiceBtn();

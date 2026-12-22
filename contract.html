@@ -701,6 +701,12 @@ function render(b) {
 
   const status = b.status || (b.studioSigned ? 'confirmed' : b.signature ? 'signed' : 'requested');
 
+  /* the studio can set a status by hand; never claim a signature that is not there */
+  if ((status === 'confirmed' && !(b.studioSigned && b.studioSignedAt)) || (status === 'signed' && !b.signature)) {
+    $('docStatus').textContent = status === 'confirmed' ? 'ההזמנה אושרה' : 'בטיפול הסטודיו';
+    return;
+  }
+
   if (status === 'confirmed') {
     $('docStatus').textContent = 'נחתם על ידי שני הצדדים';
     $('docStatus').className = 'status done';

@@ -435,6 +435,50 @@ export default async function handler(req) {
     return Response.json({ ok: true, status: b.status });
   }
 
+  /* ---- 3d. the studio sets the status by hand ----
+     It only files the booking under another heading: no mail goes out, and no
+     signature is made up (studioSigned stays what it was, and /contract shows
+     only signatures that exist). The calendar window follows the new status. */
+  if (body.action === 'set-status') {
+    const from = deriveStatus(b);
+    const to = String(body.status || '');
+    if (!['requested', 'sent', 'signed', 'confirmed', 'done', 'declined'].includes(to)) {
+      return Response.json({ error: 'bad status' }, { status: 400 });
+    }
+    // a signed contract is reopened for signing only by `approve`, which voids the signature
+    if (b.signature && (to === 'requested' || to === 'sent')) {
+      return Response.json({ error: 'already signed', status: from }, { status: 409 });
+    }
+    if (to !== from) {
+      const now = new Date().toISOString();
+      if (to === 'done') { b.statusBefore = from; b.doneAt = now; }
+      if (to === 'declined') b.declinedAt = now;
+      if (to === 'sent' && !b.sentAt) b.sentAt = now;
+      b.status = to;
+      const avail = await readAvail();
+      let touched = false;
+      if (to === 'requested' || to === 'sent' || to === 'declined') {
+        touched = releaseHold(avail, id);
+        b.holdUntil = null;
+      } else if (to === 'signed' && b.windowId && b.date) {
+        const until = holdExpiry(SIGNED_HOLD_DAYS);
+        touched = placeHold(avail, b.windowId, b.date, id, until).ok;
+        if (touched) b.holdUntil = until;
+      } else if (to === 'confirmed') {
+        touched = commitHold(avail, id);
+        const w = !touched && b.windowId && b.date ? findWindow(avail, b.windowId, b.date) : null;
+        if (w && !w.booked && !holdLive(w)) { w.booked = true; w.hold = null; touched = true; }
+      }
+      if (touched && !(await kvSet(AVAIL_KEY, avail))) {
+        return Response.json({ error: 'store write failed' }, { status: 500 });
+      }
+      if (!(await kvSet('booking:' + id, b))) {
+        return Response.json({ error: 'store write failed' }, { status: 500 });
+      }
+    }
+    return Response.json({ ok: true, status: b.status });
+  }
+
   /* ---- 4. studio countersigns: the day is now taken ---- */
   if (body.action === 'studio-sign') {
     if (!b.signature) {

@@ -172,7 +172,7 @@ test('vivian: the sign-up list needs the key to read, edit or delete', async () 
 });
 
 test('booking: editing a contract and filing it away are studio-only', async () => {
-  for (const action of ['edit', 'done', 'reopen']) {
+  for (const action of ['edit', 'done', 'reopen', 'set-status']) {
     assert.equal((await booking(json('/api/booking', 'POST', { action, id: 'abcdef1' }))).status, 401);
     assert.equal((await booking(json('/api/booking', 'POST', { action, id: 'abcdef1' }, WRONG))).status, 401);
   }
