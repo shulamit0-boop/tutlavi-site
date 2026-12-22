@@ -3,7 +3,7 @@
    the price in the panel and the invoice can never disagree.
 
    All prices are before VAT, like everywhere else in the contract.
-     costs = { hourRate, setupRate, glassPrice, glassQty, others: [{ name, price, on }] }
+     costs = { hourRate, setupRate, setupNote, glassPrice, glassQty, others: [{ name, price, on }] }
    hourRate > 0  the rent is hours × rate (plus setup hours × setupRate)
    hourRate = 0  the rent is the agreed price, basePrice
    glassQty and others[].on are the client's own choices, made when signing. */
@@ -48,6 +48,8 @@ export function cleanCosts(c) {
   return {
     hourRate: num(o.hourRate, 100000),
     setupRate: num(o.setupRate, 100000),
+    // what the total says when setup hours are not charged
+    setupNote: String(o.setupNote || '').replace(/\s+/g, ' ').trim().slice(0, 60),
     glassPrice: num(o.glassPrice, 10000),
     glassQty: 0,
     others: (Array.isArray(o.others) ? o.others : []).slice(0, 5)

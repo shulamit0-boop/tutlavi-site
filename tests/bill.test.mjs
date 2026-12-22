@@ -31,3 +31,8 @@ test('setup hours', () => {
   assert.equal(hoursText(210), '3.5 שעות');
   assert.equal(money(421.2), '₪421.20');
 });
+test('the wording for free setup hours is kept, on one line, and costs nothing', () => {
+  const costs = cleanCosts({ hourRate: 250, setupNote: ' ללא חיוב נוסף,\n הטבת לקוח ' });
+  assert.equal(costs.setupNote, 'ללא חיוב נוסף, הטבת לקוח');
+  assert.equal(bill({ ...slot, costs }).net, 750);
+});

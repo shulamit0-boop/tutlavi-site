@@ -72,12 +72,15 @@ li.strong{ font-weight:700; }
 .bill input[type=checkbox]{ width:1.15rem; height:1.15rem; accent-color:var(--accent); flex:none; }
 .bill input[type=number], .bill input[type=text]{ font:inherit; padding:.2rem .4rem; border:1px solid rgba(25,22,17,.35); background:#fff; width:5.5rem; max-width:100%; }
 .bill input[type=text]{ width:100%; }
+.bill textarea{ font:inherit; font-size:.88rem; line-height:1.4; width:100%; min-width:0; padding:.2rem .4rem; border:1px solid rgba(25,22,17,.35); background:#fff; resize:none; display:block; }
+.bill textarea[hidden]{ display:none; }
 @media (max-width:600px){
   .bill{ font-size:.82rem; table-layout:fixed; }
   .bill th, .bill td{ padding:.4rem .35rem; overflow-wrap:anywhere; }
   .bill td.n{ white-space:normal; }
   .bill th:first-child{ width:34%; }
   .bill input[type=number]{ width:100%; }
+  .bill textarea{ font-size:.8rem; height:7.4em; padding:.2rem; }
 }
 /* ---- the studio editing this contract by hand ---- */
 .edit-bar{ display:none; }
@@ -556,7 +559,7 @@ function renderBill(d, choose) {
   body.textContent = '';
   if (t.hourly) {
     body.append(row('', cell('', 'שעות אירוע'), cell('n', B.hoursText(t.event)), cell('n', B.money(c.hourRate) + ' לשעה'), cell('n', B.money(t.eventSum))));
-    if (t.setup) body.append(row('', cell('', 'שעות התארגנות (הקמה ופירוק)'), cell('n', B.hoursText(t.setup)), cell('n', c.setupRate ? B.money(c.setupRate) + ' לשעה' : '—'), cell('n', c.setupRate ? B.money(t.setupSum) : 'ללא תוספת תשלום')));
+    if (t.setup) body.append(row('', cell('', 'שעות התארגנות (הקמה ופירוק)'), cell('n', B.hoursText(t.setup)), cell('n', c.setupRate ? B.money(c.setupRate) + ' לשעה' : '—'), cell('n', c.setupRate ? B.money(t.setupSum) : c.setupNote || 'ללא תוספת תשלום')));
   } else {
     body.append(wide('', d.npo ? 'עלויות תפעול' : 'דמי השכרה', t.baseText || '—'));
   }
@@ -796,12 +799,20 @@ function startEdit(b) {
     evQty.textContent = t.event ? B.hoursText(t.event) : '—';
     evSum.textContent = t.hourly ? B.money(t.eventSum) : 'לפי המחיר בסעיף 2';
     stQty.textContent = t.setup ? B.hoursText(t.setup) : 'אין';
-    stSum.textContent = !t.hourly || !t.setup ? '—' : now.costs.setupRate ? B.money(t.setupSum) : 'ללא תוספת תשלום';
+    // no setup price: the wording that appears instead is hers to change
+    const free = t.hourly && t.setup > 0 && !now.costs.setupRate;
+    freeNote.hidden = !free;
+    stAmount.textContent = free ? '' : t.hourly && t.setup ? B.money(t.setupSum) : '—';
     body.querySelectorAll('[data-total]').forEach((tr) => tr.remove());
     totals(now).forEach((tr) => { tr.dataset.total = '1'; body.append(tr); });
   };
   const rate = (name, label, value) => (rates[name] = numIn(label, value, upd));
-  const evQty = cell('n'), evSum = cell('n'), stQty = cell('n'), stSum = cell('n');
+  const evQty = cell('n'), evSum = cell('n'), stQty = cell('n');
+  const freeNote = document.createElement('textarea');
+  freeNote.rows = 2; freeNote.maxLength = 60; freeNote.value = c0.setupNote || 'ללא חיוב נוסף, הטבת לקוח';
+  freeNote.setAttribute('aria-label', 'מה ייכתב כששעות ההתארגנות לא מחויבות');
+  const stAmount = document.createElement('span');
+  const stSum = cell('', stAmount, freeNote);
   const body = $('billBody');
   body.append(
     row('', cell('', 'שעות אירוע'), evQty, cell('n', '₪ ', rate('hourRate', 'מחיר לשעת אירוע', c0.hourRate), ' לשעה'), evSum),
@@ -820,7 +831,7 @@ function startEdit(b) {
   function current() {
     const v = (k) => inputs[k].value;
     return { npo: b.npo, start: v('start'), end: v('end'), arrive: v('arrive'), leave: v('leave'), price: v('price'),
-      costs: B.cleanCosts({ hourRate: rates.hourRate.value, setupRate: rates.setupRate.value, glassPrice: rates.glassPrice.value,
+      costs: B.cleanCosts({ hourRate: rates.hourRate.value, setupRate: rates.setupRate.value, setupNote: freeNote.value, glassPrice: rates.glassPrice.value,
         others: others.map((o) => ({ name: o.name.value, price: o.price.value })) }) };
   }
   ['arrive', 'leave', 'start', 'end', 'price'].forEach((k) => inputs[k].addEventListener('input', upd));
