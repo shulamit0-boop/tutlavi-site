@@ -18,6 +18,8 @@ const ENDPOINT = 'https://api.resend.com/emails';
 const KEY = process.env.RESEND_API_KEY || '';
 const FROM = process.env.MAIL_FROM || 'סטודיו תות <hello@tutlavi.com>';
 const STUDIO = process.env.STUDIO_EMAIL || 'vivian.office.info@gmail.com';
+// transfer receipts go to the address the contract gives the renter (Shulamit, 22.12.2026)
+const PROOF_TO = 'tutlavi.studio@gmail.com';
 const SITE = 'https://tutlavi.com';
 
 export const mailReady = () => Boolean(KEY);
@@ -272,7 +274,7 @@ export function proofToStudio(b, id, file) {
     cta: { href: `${SITE}/contract?bid=${id}`, label: 'לצפייה בהסכם' },
   });
   return send({
-    to: STUDIO,
+    to: PROOF_TO,
     subject: `אישור העברה · ${b.name || ''}${b.date ? ' · ' + heDate(b.date) : ''}`,
     html,
     replyTo: b.email || undefined,
