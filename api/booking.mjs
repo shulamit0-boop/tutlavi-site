@@ -71,6 +71,8 @@ async function applyDetails(b, id, e) {
   if (isDate(e.date)) b.date = e.date;
   if (isTime(e.start)) b.start = e.start;
   if (isTime(e.end)) b.end = e.end;
+  // arrival / departure around the event itself; an empty value takes them off the contract
+  for (const k of ['arrive', 'leave']) if (typeof e[k] === 'string') b[k] = isTime(e[k]) ? e[k] : '';
   if (typeof e.purpose === 'string') b.purpose = str(e.purpose, 160);
   if (typeof e.participants === 'string') b.participants = str(e.participants, 30);
   if (b.date + '|' + b.start + '|' + b.end !== slotBefore && b.windowId) {
@@ -104,6 +106,7 @@ const publicView = (b, id) => ({
   status: deriveStatus(b),
   name: b.name, email: b.email, phone: b.phone,
   date: b.date, start: b.start, end: b.end,
+  arrive: b.arrive || '', leave: b.leave || '',
   purpose: b.purpose, participants: b.participants, price: b.price,
   npo: Boolean(b.npo),
   message: b.message, studioNote: b.studioNote || '',
@@ -324,6 +327,8 @@ export default async function handler(req) {
       date: isDate(d.date) ? d.date : '',
       start: isTime(d.start) ? d.start : '',
       end: isTime(d.end) ? d.end : '',
+      arrive: isTime(d.arrive) ? d.arrive : '',
+      leave: isTime(d.leave) ? d.leave : '',
       purpose: str(d.purpose, 160),
       participants: str(d.participants, 30),
       price: str(d.price, 30),

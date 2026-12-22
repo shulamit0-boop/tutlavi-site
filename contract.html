@@ -221,6 +221,7 @@ li.strong{ font-weight:700; }
 <ol>
   <li data-c="1.1">המשכיר מעמיד לרשות השוכר את חלל הסטודיו שבכתובת מגן אברהם 6, תל אביב (להלן: "החלל"), לשימוש חד-פעמי במועד ובשעות המפורטים להלן.</li>
   <li>מועד <span class="rw">ההשכרה</span>: <span class="fill" id="c-date">תאריך</span>, בין השעות <span class="fill" id="c-hours">שעות</span>. הגעה מוקדמת או התארכות מעבר לשעות אלו — בתיאום ובתשלום נוסף.</li>
+  <li id="setupClause" hidden>שעת הגעה: <span class="fill" id="c-arrive">שעה</span> · שעת יציאה: <span class="fill" id="c-leave">שעה</span> · סה"כ שעות הקמה ופירוק: <span class="fill" id="c-setup">—</span></li>
   <li>מטרת <span class="rw">ההשכרה</span>: <span class="fill" id="c-purpose">מטרה</span>. כל שימוש אחר טעון אישור המשכיר מראש ובכתב.</li>
 </ol>
 
@@ -428,6 +429,20 @@ function fmtDate(iso) {
   return new Date(iso + 'T00:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+/* setup + teardown: from arrival to the start of the event, and from its end to
+   leaving. Leaving after midnight counts into the next day. Null when the hours
+   do not make sense together. */
+const mins = (t) => (/^\d{2}:\d{2}$/.test(t || '') ? +t.slice(0, 2) * 60 + +t.slice(3) : null);
+function setupHours(arrive, start, end, leave) {
+  const [a, s, e, l] = [arrive, start, end, leave].map(mins);
+  if ([a, s, e, l].includes(null) || a > s) return null;
+  const total = (s - a) + (l >= e ? l - e : l + 1440 - e);
+  if (total > 720) return null;
+  if (total === 60) return 'שעה אחת';
+  const h = Math.floor(total / 60), m = total % 60;
+  return m === 0 ? h + ' שעות' : m === 30 && h ? h + '.5 שעות' : h ? h + ':' + String(m).padStart(2, '0') + ' שעות' : m + ' דקות';
+}
+
 const stdText = {};
 const tidy = (t) => String(t || '').replace(/\s+/g, ' ').trim();
 const editing = Boolean(bid) && qs.get('edit') === '1';
@@ -439,6 +454,13 @@ function applyData(d) {
   fill('c-idnum', d.idnum);
   fill('c-date', fmtDate(d.date));
   fill('c-hours', (d.start && d.end) ? d.start + '–' + d.end : (d.start || ''));
+  const setup = setupHours(d.arrive, d.start, d.end, d.leave);
+  if (setup) {
+    fill('c-arrive', d.arrive);
+    fill('c-leave', d.leave);
+    fill('c-setup', setup);
+    $('setupClause').hidden = false;
+  }
   fill('c-purpose', d.purpose);
   fill('c-price', d.price);
   if (d.npo) {
@@ -630,6 +652,16 @@ function startEdit(b) {
   open('c-hours', 'start', 'time', b.start);
   $('c-hours').append(' עד ');
   field($('c-hours'), 'end', 'time', b.end);
+  $('setupClause').hidden = false;
+  open('c-arrive', 'arrive', 'time', b.arrive);
+  open('c-leave', 'leave', 'time', b.leave);
+  const sum = () => {
+    const v = (k) => inputs[k].value;
+    $('c-setup').textContent = setupHours(v('arrive'), v('start'), v('end'), v('leave')) ||
+      (v('arrive') || v('leave') ? 'למלא גם הגעה וגם יציאה' : 'השורה לא תופיע בחוזה');
+  };
+  ['arrive', 'leave', 'start', 'end'].forEach((k) => inputs[k].addEventListener('input', sum));
+  sum();
   open('c-purpose', 'purpose', 'text', b.purpose, 24);
   open(b.npo ? 'c-price-npo' : 'c-price', 'price', 'text', b.price || (b.npo ? '₪600' : '₪2,500'), 12);
   open('c-participants', 'participants', 'text', b.participants, 8);
@@ -651,13 +683,16 @@ function startEdit(b) {
     li.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); li.blur(); } });
     li.addEventListener('blur', () => { if (!tidy(li.textContent)) li.textContent = ''; });
   });
-  document.addEventListener('input', () => { dirty = true; });
+  document.addEventListener('input', () => { dirty = true; if ($('editMsg').className) say('', 'יש שינויים שעוד לא נשמרו.'); });
   window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
 
   async function save() {
     const v = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()]));
     if (!v.name || !v.date) { say('err', 'חסר שם או תאריך.'); return false; }
     if (v.start && v.end && v.end <= v.start) { say('err', 'שעת הסיום צריכה להיות אחרי שעת ההתחלה.'); return false; }
+    if ((v.arrive || v.leave) && !setupHours(v.arrive, v.start, v.end, v.leave)) {
+      say('err', 'שעות ההגעה והיציאה לא מסתדרות: צריך למלא את שתיהן, הגעה לפני תחילת האירוע ויציאה אחרי הסיום.'); return false;
+    }
     // only what differs from the standard wording is stored with this contract
     const changed = {};
     clauses.forEach((li) => { const t = tidy(li.textContent); if (t !== stdText[li.dataset.c]) changed[li.dataset.c] = t; });

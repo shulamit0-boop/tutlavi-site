@@ -2334,6 +2334,7 @@ async function approveFlow(b) {
   purpose.value = b.purpose || purposes[0];
   const participants = h('input', { type: 'text', inputmode: 'numeric', value: b.participants || '' });
   const price = h('input', { type: 'text', placeholder: 'למשל ₪2,500', value: b.price || BASE_PRICE });
+  const setup = setupFields(f, b);
   const npo = npoBox(price, b.npo, b.npo ? BASE_PRICE : (b.price || BASE_PRICE));
   const note = h('textarea', { rows: '3', placeholder: 'למשל: המחיר כולל שימוש בבר. הגעה לפריקה מ-17:00.' });
   note.value = b.studioNote || '';
@@ -2344,6 +2345,7 @@ async function approveFlow(b) {
       f('מייל (לא חובה)', email),
       f('תאריך', date, 'אם משנים תאריך או שעות, החלון שנשמר ביומן משתחרר. את היום החדש צריך לנעול בטאב היומן.'),
       h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:.8rem' }, f('משעה', start), f('עד שעה', end)),
+      setup.el,
       f('סוג האירוע', purpose),
       f('כמה משתתפים (לא חובה)', participants),
       npo.el,
@@ -2353,7 +2355,7 @@ async function approveFlow(b) {
       price: price.value.trim(), npo: npo.box.checked, note: note.value.trim(),
       details: {
         name: name.value.trim(), phone: phone.value.trim(), email: email.value.trim(),
-        date: date.value, start: start.value, end: end.value,
+        date: date.value, start: start.value, end: end.value, ...setup.get(),
         purpose: purpose.value, participants: participants.value.trim(),
       },
     }),
@@ -2367,7 +2369,7 @@ async function approveFlow(b) {
       ok: resigning ? 'כן, לשלוח מחדש' : b.status === 'sent' ? 'שמירה ושליחה' : 'אישור ושליחה', cancel: 'עוד לא' });
     if (!r) return;
     const d = r.details;
-    const missing = !d.name ? 'חסר שם הלקוח' : !d.date ? 'חסר תאריך' : (d.start && d.end && d.end <= d.start) ? 'שעת הסיום צריכה להיות אחרי שעת ההתחלה' : '';
+    const missing = !d.name ? 'חסר שם הלקוח' : !d.date ? 'חסר תאריך' : (d.start && d.end && d.end <= d.start) ? 'שעת הסיום צריכה להיות אחרי שעת ההתחלה' : setupProblem(d);
     if (missing) { toast(missing, { warn: true }); continue; }
     const j = await bookAction('approve', b.id, r);
     if (!j) return;
@@ -2479,6 +2481,18 @@ const BASE_PRICE = '₪2,500';
 const NPO_FULL_PRICE = '₪1,500';
 const NPO_PRICE = '₪600';
 
+/* arrival and departure around the event, for setup and teardown. Both or none:
+   the contract adds up the hours, and leaves the line out when they are empty */
+function setupFields(f, b) {
+  const arrive = h('input', { type: 'time', dir: 'ltr', value: b.arrive || '' });
+  const leave = h('input', { type: 'time', dir: 'ltr', value: b.leave || '' });
+  const el = h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:.8rem' },
+    f('שעת הגעה (לא חובה)', arrive, 'להקמה, לפני האירוע'), f('שעת יציאה (לא חובה)', leave, 'אחרי הפירוק'));
+  return { el, get: () => ({ arrive: arrive.value, leave: leave.value }) };
+}
+const setupProblem = (d) => (Boolean(d.arrive) !== Boolean(d.leave) ? 'צריך למלא גם שעת הגעה וגם שעת יציאה, או להשאיר את שתיהן ריקות'
+  : d.arrive && d.start && d.arrive > d.start ? 'שעת ההגעה צריכה להיות לפני תחילת האירוע' : '');
+
 /* "עמותה ללא מטרות רווח" checkbox for the contract forms. Ticking it puts the
    nonprofit price in the price field (unless she already typed something else),
    unticking puts back the regular one. */
@@ -2539,6 +2553,7 @@ async function newContractFlow(preDate) {
   const purpose = h('select', {}, ['ארוחה או ערב', 'סדנה', 'יום צילום', 'אירוע חברה', 'השקה', 'אחר'].map((v) => h('option', { value: v, text: v })));
   const participants = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'למשל 30' });
   const price = h('input', { type: 'text', value: BASE_PRICE });
+  const setup = setupFields(f, {});
   const npo = npoBox(price, false, BASE_PRICE);
   const note = h('textarea', { rows: '3', placeholder: 'למשל: המחיר כולל שימוש בבר. הגעה לפריקה מ-17:00.' });
   const form = {
@@ -2548,6 +2563,7 @@ async function newContractFlow(preDate) {
       f('מייל (לא חובה)', email),
       f('תאריך', date),
       h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:.8rem' }, f('משעה', start), f('עד שעה', end)),
+      setup.el,
       f('סוג האירוע', purpose),
       f('כמה משתתפים (לא חובה)', participants),
       npo.el,
@@ -2555,7 +2571,7 @@ async function newContractFlow(preDate) {
       f('דברים שסיכמתם (לא חובה)', note, 'נכנס לחוזה עצמו')),
     collect: () => ({
       name: name.value.trim(), phone: phone.value.trim(), email: email.value.trim(),
-      date: date.value, start: start.value, end: end.value, purpose: purpose.value,
+      date: date.value, start: start.value, end: end.value, ...setup.get(), purpose: purpose.value,
       participants: participants.value.trim(), price: price.value.trim(), npo: npo.box.checked, note: note.value.trim(),
     }),
     focus: name,
@@ -2564,7 +2580,7 @@ async function newContractFlow(preDate) {
     const d = await ask({ title: 'חוזה חדש', tone: 'mint', form, ok: 'יצירת החוזה', cancel: 'עוד לא',
       text: 'ללקוח שפנה בטלפון או בוואטסאפ. החוזה נפתח לחתימה מיד. היומן באתר לא משתנה, אז אם צריך, נועלים את היום בטאב היומן.' });
     if (!d) return;
-    const missing = !d.name ? 'חסר שם הלקוח' : !d.date ? 'חסר תאריך' : !d.phone && !d.email ? 'צריך טלפון או מייל, כדי שיהיה לאן לשלוח' : '';
+    const missing = !d.name ? 'חסר שם הלקוח' : !d.date ? 'חסר תאריך' : !d.phone && !d.email ? 'צריך טלפון או מייל, כדי שיהיה לאן לשלוח' : setupProblem(d);
     if (!missing) {
       const j = await bookAction('create', '', { data: d });
       if (!j) return;
