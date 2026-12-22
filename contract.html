@@ -100,7 +100,7 @@ li.strong{ font-weight:700; }
 .editing [data-c]:empty::before{ content:'הסעיף לא יופיע בחוזה'; color:var(--soft); font-weight:400; }
 .editing .fill input{ font:inherit; font-weight:600; padding:.15rem .4rem; border:1px solid rgba(25,22,17,.35); background:#fff; max-width:100%; }
 .editing #c-note{ background:#fff; border:1px solid rgba(25,22,17,.35); width:100%; font:inherit; min-height:7rem; display:block; resize:vertical; }
-.editing .doc-tools, .editing #signBox, .editing .notice, .editing .studio-sign-row, .editing .reveal-row{ display:none; }
+.editing .doc-tools, .editing #signBox, .editing #proofBox, .editing .notice, .editing .studio-sign-row, .editing .reveal-row{ display:none; }
 /* free text, so it has to keep the line breaks it was typed with */
 .note-body{ white-space:pre-wrap; padding:.7rem .9rem; background:#f6f3ec; }
 .sig{
@@ -154,6 +154,19 @@ li.strong{ font-weight:700; }
   .sig{ break-inside:avoid; }
   h2{ break-after:avoid; }
 }
+
+/* ---- workshop note under the signatures, and the transfer-receipt panel (22.12.2026, Hila) ---- */
+.workshop-note{ margin-top:1.6rem; padding:.9rem 1.1rem; background:#f6f3ec; font-size:.95rem; line-height:1.7; }
+#proofBox{
+  margin-top:2rem; border:1px solid var(--line); border-top:3px solid var(--ink);
+  padding:1.6rem clamp(1rem,3vw,1.8rem); background:#fff;
+}
+#proofBox h2{ margin:0 0 .4rem; font-size:1.25rem; }
+#proofBtn{ width:100%; max-width:340px; padding:1.05rem 1.5rem; font-size:1rem; }
+#proofBtn:disabled{ opacity:.45; cursor:default; }
+#proofMsg{ margin-top:.9rem; font-size:.95rem; line-height:1.5; min-height:1em; font-weight:600; }
+#proofMsg.err{ color:#b3261e; }
+#proofMsg.ok{ color:var(--ok); }
 
 /* ---- renter signing panel (shown only while the contract awaits signature) ---- */
 #signBox{
@@ -317,6 +330,8 @@ li.strong{ font-weight:700; }
   </div>
 </div>
 
+<p class="workshop-note" id="workshopNote" hidden>נשמח לפרסם את הסדנא לקהילת תות ובאתר שלנו, אנא שלחו לנו הזמנה מפורטת (קובץ תמונה), לינק לאינסטגרם וקצת על הסדנא שנוכל להכיר אתכם גם לקהל המתוק שלנו.</p>
+
 </div><!-- /#doc -->
 
 <!-- shown only when the studio has released this contract for signing -->
@@ -346,6 +361,18 @@ li.strong{ font-weight:700; }
 
   <button id="signBtn" disabled>חתימה ושליחה</button>
   <p id="signMsg"></p>
+</div>
+
+<!-- shown right after the renter signs: the transfer receipt that secures the date -->
+<div id="proofBox" class="outside" hidden>
+  <h2>אישור העברה לשריון התאריך</h2>
+  <p class="sign-lead">השריון הסופי מותנה בהעברה. אחרי שביצעתם אותה, צרפו כאן צילום או PDF של אישור ההעברה והוא יגיע ישירות לסטודיו.</p>
+  <div class="sign-field">
+    <label for="proofFile">קובץ אישור ההעברה (תמונה או PDF)</label>
+    <input id="proofFile" type="file" accept="image/*,application/pdf">
+  </div>
+  <button id="proofBtn" disabled>שליחת האישור</button>
+  <p id="proofMsg"></p>
 </div>
 
 <div class="notice wait outside" id="waitNotice" hidden>
@@ -504,6 +531,8 @@ function applyData(d) {
     document.querySelectorAll('.rw-fee').forEach((el) => { el.textContent = 'מעלויות התפעול'; });
   }
   fill('c-participants', d.participants);
+  // the invitation to be featured is for workshops only (Hila, 22.12.2026)
+  $('workshopNote').hidden = !/סדנ/.test(d.purpose || '');
   // the standard wording, kept so the editor can tell what was really changed
   document.querySelectorAll('[data-c]').forEach((li) => {
     const key = li.dataset.c;
@@ -886,6 +915,63 @@ function startEdit(b) {
   $('editSend').addEventListener('click', async () => { if (await save()) location.href = '/admin?send=' + bid; });
 }
 
+/* ---------- transfer receipt, shown once the renter has signed ---------- */
+function showProof(b) {
+  $('proofBox').hidden = false;
+  if (b.proofAt) {
+    $('proofMsg').className = 'ok';
+    $('proofMsg').textContent = 'אישור ההעברה התקבל אצלנו ✓ אפשר לשלוח עוד קובץ אם צריך.';
+  }
+  const inp = $('proofFile');
+  inp.addEventListener('change', () => { $('proofBtn').disabled = !inp.files[0]; });
+  $('proofBtn').addEventListener('click', async () => {
+    const f = inp.files[0];
+    if (!f) return;
+    const btn = $('proofBtn');
+    btn.disabled = true;
+    $('proofMsg').className = '';
+    $('proofMsg').textContent = 'שולח…';
+    try {
+      const { type, data } = await readProof(f);
+      const res = await fetch('/api/booking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'proof', id: bid, type, data }),
+      });
+      if (res.ok) {
+        $('proofMsg').className = 'ok';
+        $('proofMsg').textContent = 'האישור נשלח לסטודיו, תודה! ✓';
+        inp.value = '';
+      } else {
+        $('proofMsg').className = 'err';
+        $('proofMsg').textContent = res.status === 400 ? 'הקובץ לא נתמך או גדול מדי. נסו תמונה או PDF קטנים יותר.' : 'השליחה נכשלה. אפשר לשלוח את האישור במייל לסטודיו.';
+        btn.disabled = false;
+      }
+    } catch {
+      $('proofMsg').className = 'err';
+      $('proofMsg').textContent = 'שגיאת רשת — נסו שוב.';
+      btn.disabled = false;
+    }
+  });
+}
+/* a photo straight off a phone is several MB: shrink it before it travels */
+async function readProof(f) {
+  const toB64 = (blob) => new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).split(',')[1]);
+    r.onerror = no;
+    r.readAsDataURL(blob);
+  });
+  if (f.type === 'application/pdf') return { type: f.type, data: await toB64(f) };
+  const bmp = await createImageBitmap(f);
+  const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.82));
+  return { type: 'image/jpeg', data: await toB64(blob) };
+}
+
 /* ---------- routing by booking state ---------- */
 function render(b) {
   applyData(b);
@@ -903,6 +989,7 @@ function render(b) {
   }
 
   const status = b.status || (b.studioSigned ? 'confirmed' : b.signature ? 'signed' : 'requested');
+  if (b.signature && (status === 'signed' || status === 'confirmed')) showProof(b);
 
   /* the studio can set a status by hand; never claim a signature that is not there */
   if ((status === 'confirmed' && !(b.studioSigned && b.studioSignedAt)) || (status === 'signed' && !b.signature)) {

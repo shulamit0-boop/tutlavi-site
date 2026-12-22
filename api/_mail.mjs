@@ -95,7 +95,7 @@ function layout({ eyebrow, title, lead, body, cta }) {
 </body></html>`;
 }
 
-async function send({ to, subject, html, text, replyTo }) {
+async function send({ to, subject, html, text, replyTo, attachments }) {
   /* The recipient comes straight out of a public form. Anything that is not
      a usable address is dropped here rather than handed to the provider —
      the studio still sees whatever the visitor typed, on the booking. */
@@ -114,6 +114,7 @@ async function send({ to, subject, html, text, replyTo }) {
         html,
         text,
         ...(replyTo ? { reply_to: replyTo } : {}),
+        ...(attachments ? { attachments } : {}),
       }),
     });
     return res.ok;
@@ -223,6 +224,28 @@ export function signedToStudio(b, id) {
     html,
     replyTo: b.email || undefined,
     text: `${b.name || ''} חתם/ה על ההסכם.\n${when(b)}\nנשארה חתימת הסטודיו: ${SITE}/contract?bid=${id}`,
+  });
+}
+
+/* ---- 4b. the renter uploaded the bank-transfer receipt (22.12.2026, Hila) ----
+   The file travels as a mail attachment to the studio and is not stored on
+   the site: the receipt carries bank details and has no business sitting at a
+   public address. */
+export function proofToStudio(b, id, file) {
+  const html = layout({
+    eyebrow: 'אישור העברה',
+    title: `${b.name || 'השוכר'} שלח/ה אישור העברה`,
+    lead: 'האישור מצורף למייל הזה. אחרי שתאשרי את התשלום אפשר לסגור את השריון.',
+    body: detailRows(b),
+    cta: { href: `${SITE}/contract?bid=${id}`, label: 'לצפייה בהסכם' },
+  });
+  return send({
+    to: STUDIO,
+    subject: `אישור העברה · ${b.name || ''}${b.date ? ' · ' + heDate(b.date) : ''}`,
+    html,
+    replyTo: b.email || undefined,
+    text: `${b.name || ''} שלח/ה אישור העברה (מצורף).\n${when(b)}\n${SITE}/contract?bid=${id}`,
+    attachments: [{ filename: file.name, content: file.data }],
   });
 }
 

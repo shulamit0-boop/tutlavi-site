@@ -8,7 +8,7 @@ import { text, multiline } from './_input.mjs';
 import { cleanCosts, withChoices, syncPrice } from '../bill.mjs';
 import {
   mailReady, newRequestToStudio, receiptToClient, contractToClient,
-  signedToStudio, confirmedToClient, enquiryToStudio,
+  signedToStudio, confirmedToClient, enquiryToStudio, proofToStudio,
 } from './_mail.mjs';
 
 export const config = { runtime: 'edge' };
@@ -132,6 +132,7 @@ const publicView = (b, id) => ({
   costs: b.costs || null,
   basePrice: b.basePrice || '',
   rev: b.rev || 0,
+  proofAt: b.proofAt || null,
 });
 
 async function readAvail() {
@@ -324,6 +325,37 @@ export default async function handler(req) {
       return Response.json({ error: 'store write failed' }, { status: 500 });
     }
     if (mailReady()) await signedToStudio(b, id);
+    return Response.json({ ok: true });
+  }
+
+  /* ---- 2b. the renter sends the bank-transfer receipt (22.12.2026, Hila) ----
+     Only after they signed. The file is mailed to the studio and never kept
+     here; the booking only remembers that one arrived. */
+  if (body.action === 'proof') {
+    const limited = await limitPublic(req, 'contractproof', 8);
+    if (limited) return limited;
+    const id = str(body.id, 40);
+    if (!/^[a-z0-9]{6,40}$/.test(id)) return Response.json({ error: 'bad id' }, { status: 400 });
+    const b = await kvGet('booking:' + id);
+    if (!b) return Response.json({ error: 'not found' }, { status: 404 });
+    if (!['signed', 'confirmed'].includes(deriveStatus(b))) {
+      return Response.json({ error: 'not signed yet' }, { status: 409 });
+    }
+    const type = String(body.type || '');
+    const ext = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[type];
+    const data = String(body.data || '');
+    // ~3MB of file; the edge body limit is 4.5MB and base64 adds a third
+    if (!ext || !/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length < 100 || data.length > 4_000_000) {
+      return Response.json({ error: 'bad file' }, { status: 400 });
+    }
+    if (!mailReady()) return Response.json({ error: 'mail not configured' }, { status: 503 });
+    const n = (b.proofCount || 0) + 1;
+    const day = (b.date || '').replace(/-/g, '') || 'x';
+    const ok = await proofToStudio(b, id, { name: `transfer-${day}-${n}.${ext}`, data });
+    if (!ok) return Response.json({ error: 'mail failed' }, { status: 502 });
+    b.proofAt = new Date().toISOString();
+    b.proofCount = n;
+    await kvSet('booking:' + id, b);
     return Response.json({ ok: true });
   }
 
