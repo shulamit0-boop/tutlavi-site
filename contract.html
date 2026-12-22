@@ -156,7 +156,15 @@ li.strong{ font-weight:700; }
 }
 
 /* ---- workshop note under the signatures, and the transfer-receipt panel (22.12.2026, Hila) ---- */
-.workshop-note{ margin-top:1.6rem; padding:.9rem 1.1rem; background:#f6f3ec; font-size:.95rem; line-height:1.7; }
+.workshop-note{
+  margin-top:1.6rem; padding:.9rem 1.1rem; background:#f6f3ec; font-size:.95rem; line-height:1.7;
+  color:var(--accent); font-weight:600; display:flex; align-items:center; gap:1rem;
+}
+/* the file has blank space under the mark, so only its top part is shown */
+.workshop-note .wn-logo{
+  flex:0 0 auto; width:86px; height:38px; mix-blend-mode:multiply;
+  background:url(/media/logo-tut.png) no-repeat; background-size:100% auto; background-position:top;
+}
 #proofBox{
   margin-top:2rem; border:1px solid var(--line); border-top:3px solid var(--ink);
   padding:1.6rem clamp(1rem,3vw,1.8rem); background:#fff;
@@ -330,7 +338,7 @@ li.strong{ font-weight:700; }
   </div>
 </div>
 
-<p class="workshop-note" id="workshopNote" hidden>נשמח לפרסם את הסדנא לקהילת תות ובאתר שלנו, אנא שלחו לנו הזמנה מפורטת (קובץ תמונה), לינק לאינסטגרם וקצת על הסדנא שנוכל להכיר אתכם גם לקהל המתוק שלנו.</p>
+<p class="workshop-note" id="workshopNote" hidden><span class="wn-logo" role="img" aria-label="תות"></span><span>נשמח לפרסם את הסדנא לקהילת תות ובאתר שלנו, אנא שלחו לנו הזמנה מפורטת (קובץ תמונה), לינק לאינסטגרם וקצת על הסדנא שנוכל להכיר אתכם גם לקהל המתוק שלנו.</span></p>
 
 </div><!-- /#doc -->
 
