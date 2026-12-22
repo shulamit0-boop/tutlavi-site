@@ -2264,6 +2264,9 @@ function bookingRow(b) {
   if (b.participants) chips.append(h('span', { class: 'chip', text: b.participants + ' משתתפים' }));
   if (b.npo) chips.append(h('span', { class: 'chip', text: 'עמותה' }));
   if (b.price) chips.append(h('span', { class: 'chip money', text: b.price }));
+  // extras the client ticked when signing
+  if (b.costs && b.costs.glassQty) chips.append(h('span', { class: 'chip', text: b.costs.glassQty + ' כוסות זכוכית' }));
+  if (b.costs) (b.costs.others || []).filter((x) => x.on).forEach((x) => chips.append(h('span', { class: 'chip', text: x.name })));
   row.append(h('td', {}, chips));
 
   const contact = h('div', { class: 'contact' });
@@ -2335,6 +2338,8 @@ async function approveFlow(b) {
   const participants = h('input', { type: 'text', inputmode: 'numeric', value: b.participants || '' });
   const price = h('input', { type: 'text', placeholder: 'למשל ₪2,500', value: b.price || BASE_PRICE });
   const setup = setupFields(f, b);
+  // priced by the hour: the sum comes from the table in the contract itself
+  const hourly = Boolean(b.costs && b.costs.hourRate > 0);
   const npo = npoBox(price, b.npo, b.npo ? BASE_PRICE : (b.price || BASE_PRICE));
   const note = h('textarea', { rows: '3', placeholder: 'למשל: המחיר כולל שימוש בבר. הגעה לפריקה מ-17:00.' });
   note.value = b.studioNote || '';
@@ -2349,7 +2354,7 @@ async function approveFlow(b) {
       f('סוג האירוע', purpose),
       f('כמה משתתפים (לא חובה)', participants),
       npo.el,
-      f('מחיר סופי', price),
+      f('מחיר סופי', price, hourly ? 'מחושב לפי שעות בחוזה. מחיר אחר כאן יחליף את החישוב.' : null),
       f('דברים שסיכמתם (לא חובה)', note, 'נכנס לחוזה עצמו ולמייל ללקוח')),
     collect: () => ({
       price: price.value.trim(), npo: npo.box.checked, note: note.value.trim(),
@@ -2373,7 +2378,7 @@ async function approveFlow(b) {
     if (missing) { toast(missing, { warn: true }); continue; }
     const j = await bookAction('approve', b.id, r);
     if (!j) return;
-    return deliverContract({ ...b, ...d, price: r.price, npo: r.npo, studioNote: r.note }, location.origin + '/contract?bid=' + b.id, j.mailed);
+    return deliverContract({ ...b, ...d, price: j.price ?? r.price, npo: r.npo, studioNote: r.note }, location.origin + '/contract?bid=' + b.id, j.mailed);
   }
 }
 

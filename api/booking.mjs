@@ -5,6 +5,7 @@ import {
   withExpiredHoldsCleared, findWindow, holdLive,
 } from './_avail.mjs';
 import { text, multiline } from './_input.mjs';
+import { cleanCosts, withChoices, syncPrice } from '../bill.mjs';
 import {
   mailReady, newRequestToStudio, receiptToClient, contractToClient,
   signedToStudio, confirmedToClient, enquiryToStudio,
@@ -83,6 +84,16 @@ async function applyDetails(b, id, e) {
   }
 }
 
+/* A price typed by the studio. The same price coming back untouched from a form
+   changes nothing; a different one replaces an hourly calculation. */
+function setPrice(b, value, shown) {
+  const v = str(value, 30);
+  if (v === (shown || '') && b.costs) return;
+  b.basePrice = v;
+  b.price = v;
+  if (b.costs) b.costs.hourRate = 0;
+}
+
 /* Clauses the studio reworded for this one contract: { "3.1": "new text" }.
    An empty text drops the clause. Plain text only; /contract renders it with
    textContent, so nothing typed here can become markup. */
@@ -118,6 +129,8 @@ const publicView = (b, id) => ({
   studioSignedAt: b.studioSignedAt || null,
   holdUntil: b.holdUntil || null,
   clauses: b.clauses || {},
+  costs: b.costs || null,
+  basePrice: b.basePrice || '',
   rev: b.rev || 0,
 });
 
@@ -290,6 +303,11 @@ export default async function handler(req) {
     const idnum = str(body.idnum, 30);
     if (!idnum) return Response.json({ error: 'missing id number' }, { status: 400 });
 
+    // the extras the client ticked are part of what they sign
+    if (b.costs) {
+      b.costs = withChoices(b.costs, body.extras);
+      syncPrice(b);
+    }
     b.idnum = idnum;
     b.signature = sig;
     b.status = 'signed';
@@ -347,13 +365,15 @@ export default async function handler(req) {
       manual: true,
     };
     if (!b.name || !b.date) return Response.json({ error: 'missing fields' }, { status: 400 });
+    b.costs = cleanCosts(d.costs);
+    syncPrice(b);
     const id = rid();
     if (!(await kvSet('booking:' + id, b))) {
       return Response.json({ error: 'store write failed' }, { status: 500 });
     }
     await pushIndex(id);
     const mailed = mailReady() && b.email && body.mail !== false ? await contractToClient(b, id) : false;
-    return Response.json({ ok: true, id, status: b.status, mailed });
+    return Response.json({ ok: true, id, status: b.status, price: b.price, mailed });
   }
 
   const id = str(body.id, 40);
@@ -367,13 +387,19 @@ export default async function handler(req) {
        actually agreed is settled by then, so approval is where the studio
        fixes the final price and adds whatever else was agreed. Both land in
        the contract itself, not only in the covering email. */
-    if (typeof body.price === 'string') b.price = str(body.price, 30);
+    const shown = b.price;
+    if (b.costs) {   // new terms: the client chooses extras again
+      b.costs = cleanCosts(b.costs);
+      if (b.basePrice !== undefined) b.price = b.basePrice;
+    } else b.costs = cleanCosts(null);
+    if (typeof body.price === 'string') setPrice(b, body.price, shown);
     /* nonprofit rate: the contract shows the full space price and that a
        nonprofit pays only the operating costs (the price above) */
     if (typeof body.npo === 'boolean') b.npo = body.npo;
     if (typeof body.note === 'string') b.studioNote = multiline(body.note, 1500);
     // full edit: the studio may also fix the renter's details and the slot
     if (body.details && typeof body.details === 'object') await applyDetails(b, id, body.details);
+    syncPrice(b);
     b.rev = (b.rev || 0) + 1;
     /* Re-approving something already signed re-issues it for signature: the
        renter signed the previous terms, and that signature cannot be carried
@@ -395,7 +421,7 @@ export default async function handler(req) {
     // when this succeeds the panel skips the mailto: hand-off entirely.
     // mail:false = Hefziba prepares it for Hila's OK first (16.11.2026), no mail to the renter
     const mailed = mailReady() && body.mail !== false ? await contractToClient(b, id) : false;
-    return Response.json({ ok: true, status: b.status, holdUntil: b.holdUntil, mailed });
+    return Response.json({ ok: true, status: b.status, holdUntil: b.holdUntil, price: b.price, mailed });
   }
 
   /* ---- 3b. studio edits the contract by hand and only saves it ----
@@ -409,14 +435,17 @@ export default async function handler(req) {
     }
     const d = body.data && typeof body.data === 'object' ? body.data : {};
     await applyDetails(b, id, d);
-    if (typeof d.price === 'string') b.price = str(d.price, 30);
+    const shown = b.price;
+    if (d.costs) b.costs = cleanCosts(d.costs);
+    if (typeof d.price === 'string' && !(d.costs && b.costs.hourRate)) setPrice(b, d.price, d.costs ? null : shown);
+    syncPrice(b);
     if (typeof d.note === 'string') b.studioNote = multiline(d.note, 1500);
     if (d.clauses) b.clauses = cleanClauses(d.clauses);
     b.rev = (b.rev || 0) + 1;
     if (!(await kvSet('booking:' + id, b))) {
       return Response.json({ error: 'store write failed' }, { status: 500 });
     }
-    return Response.json({ ok: true, status, rev: b.rev });
+    return Response.json({ ok: true, status, rev: b.rev, price: b.price });
   }
 
   /* ---- 3c. the event is over: file it away, or take it back out ---- */

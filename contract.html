@@ -60,6 +60,25 @@ p, li{ margin-bottom:.5rem; }
 ol{ padding-inline-start:1.2rem; }
 .fill{ background:#f6f3ec; padding:0 .35em; font-weight:600; }
 li.strong{ font-weight:700; }
+/* ---- summary table ---- */
+.bill{ width:100%; border-collapse:collapse; margin:.7rem 0 1rem; font-size:.95rem; }
+.bill th, .bill td{ border:1px solid var(--line); padding:.45rem .6rem; text-align:right; vertical-align:middle; }
+.bill th{ background:#f6f3ec; font-weight:600; }
+.bill td.n{ white-space:nowrap; }
+.bill tr.sum td{ font-weight:600; }
+.bill tr.pay td{ font-weight:700; background:#f6f3ec; }
+.bill .grp td{ background:#faf9f7; color:var(--soft); font-size:.88rem; }
+.bill label{ display:flex; gap:.5rem; align-items:center; cursor:pointer; }
+.bill input[type=checkbox]{ width:1.15rem; height:1.15rem; accent-color:var(--accent); flex:none; }
+.bill input[type=number], .bill input[type=text]{ font:inherit; padding:.2rem .4rem; border:1px solid rgba(25,22,17,.35); background:#fff; width:5.5rem; max-width:100%; }
+.bill input[type=text]{ width:100%; }
+@media (max-width:600px){
+  .bill{ font-size:.82rem; table-layout:fixed; }
+  .bill th, .bill td{ padding:.4rem .35rem; overflow-wrap:anywhere; }
+  .bill td.n{ white-space:normal; }
+  .bill th:first-child{ width:34%; }
+  .bill input[type=number]{ width:100%; }
+}
 /* ---- the studio editing this contract by hand ---- */
 .edit-bar{ display:none; }
 .editing .edit-bar{
@@ -275,6 +294,17 @@ li.strong{ font-weight:700; }
   <p class="note-body" id="c-note"></p>
 </section>
 
+<!-- costs, extras to tick and how the date is secured (22.12.2026, Hila). Only on
+     contracts made or edited since then: signed ones stay as they were signed -->
+<section id="billSection" hidden>
+  <h2 id="billTitle">7. סיכום ותשלום</h2>
+  <table class="bill"><thead><tr><th>פירוט</th><th>כמות</th><th>מחיר ליחידה</th><th>סה"כ</th></tr></thead><tbody id="billBody"></tbody></table>
+  <ol>
+    <li data-c="8.1">פרטי החשבון להעברה: הילה שייר, בנק לאומי (10), סניף 861, מספר חשבון 04224270.</li>
+    <li data-c="8.2" class="strong">השלמת ההשכרה ושריון התאריך מותנים בביצוע ההעברה ובשליחת אסמכתא למייל הסטודיו: tutlavi.studio@gmail.com</li>
+  </ol>
+</section>
+
 <div class="sig">
   <div class="sigbox" id="studioBox">
     <div class="sigline">המשכיר — סטודיו תות</div>
@@ -429,19 +459,11 @@ function fmtDate(iso) {
   return new Date(iso + 'T00:00').toLocaleDateString('he-IL', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-/* setup + teardown: from arrival to the start of the event, and from its end to
-   leaving. Leaving after midnight counts into the next day. Null when the hours
-   do not make sense together. */
-const mins = (t) => (/^\d{2}:\d{2}$/.test(t || '') ? +t.slice(0, 2) * 60 + +t.slice(3) : null);
-function setupHours(arrive, start, end, leave) {
-  const [a, s, e, l] = [arrive, start, end, leave].map(mins);
-  if ([a, s, e, l].includes(null) || a > s) return null;
-  const total = (s - a) + (l >= e ? l - e : l + 1440 - e);
-  if (total > 720) return null;
-  if (total === 60) return 'שעה אחת';
-  const h = Math.floor(total / 60), m = total % 60;
-  return m === 0 ? h + ' שעות' : m === 30 && h ? h + '.5 שעות' : h ? h + ':' + String(m).padStart(2, '0') + ' שעות' : m + ' דקות';
-}
+let B;   // bill.mjs: the hours and price arithmetic, shared with the server
+const setupHours = (arrive, start, end, leave) => {
+  const m = B.setupMinutes(arrive, start, end, leave);
+  return m === null ? null : B.hoursText(m);
+};
 
 const stdText = {};
 const tidy = (t) => String(t || '').replace(/\s+/g, ' ').trim();
@@ -462,12 +484,13 @@ function applyData(d) {
     $('setupClause').hidden = false;
   }
   fill('c-purpose', d.purpose);
-  fill('c-price', d.price);
+  // the rent alone; ticked extras are listed in the table at the end
+  fill('c-price', d.costs ? B.bill(d).baseText : d.price);
   if (d.npo) {
     // nonprofit: the full space price is stated, and they pay only operating costs
     // 16.11.2026 (Hila): no "full price" is quoted; this is a use of the space,
     // not a rental, and the sum covers the evening's operating costs only
-    fill('c-price-npo', d.price);
+    fill('c-price-npo', d.costs ? B.bill(d).baseText : d.price);
     $('priceStd').remove();
     $('priceTrial').remove();
     $('priceNpo').hidden = false;
@@ -492,6 +515,88 @@ function applyData(d) {
     $('c-note').textContent = d.studioNote;
     $('noteSection').hidden = false;
   }
+}
+
+/* ---------- the summary table ----------
+   mode: 'view' (nothing to change), 'choose' (the client ticks extras before
+   signing) or 'edit' (the studio sets the rates) */
+let picked = { glassQty: 0, others: [] };
+let glassBox = null;
+const cell = (cls, ...kids) => { const td = document.createElement('td'); if (cls) td.className = cls; td.append(...kids); return td; };
+const row = (cls, ...cells) => { const tr = document.createElement('tr'); if (cls) tr.className = cls; tr.append(...cells); return tr; };
+const wide = (cls, label, sum) => { const l = cell('', label); l.colSpan = 3; return row(cls, l, cell('n', sum)); };
+const numIn = (label, value, onInput) => {
+  const i = document.createElement('input');
+  i.type = 'number'; i.min = '0'; i.step = 'any'; i.inputMode = 'decimal'; i.value = value || ''; i.setAttribute('aria-label', label);
+  i.addEventListener('input', onInput);
+  return i;
+};
+
+function showBill(d) {
+  $('billSection').hidden = false;
+  $('billTitle').textContent = ($('noteSection').hidden ? '7' : '8') + '. סיכום ותשלום';
+}
+
+function totals(d) {
+  const t = B.bill(d);
+  const rows = [];
+  if (t.base || !t.baseText) {
+    rows.push(wide('sum', 'סה"כ לפני מע"מ', B.money(t.net)), wide('', 'מע"מ (18%)', B.money(t.vat)), wide('pay', 'סה"כ לתשלום', B.money(t.total)));
+  } else {   // a price in words ("no rent, see clause 7") cannot be added up
+    rows.push(wide('pay', 'סה"כ לתשלום', t.extras ? t.baseText + ' + ' + B.money(t.net) + ' בתוספת מע"מ' : t.baseText));
+  }
+  return rows;
+}
+
+function renderBill(d, choose) {
+  showBill(d);
+  const body = $('billBody');
+  const t = B.bill(d);
+  const c = d.costs;
+  body.textContent = '';
+  if (t.hourly) {
+    body.append(row('', cell('', 'שעות אירוע'), cell('n', B.hoursText(t.event)), cell('n', B.money(c.hourRate) + ' לשעה'), cell('n', B.money(t.eventSum))));
+    if (t.setup) body.append(row('', cell('', 'שעות התארגנות (הקמה ופירוק)'), cell('n', B.hoursText(t.setup)), cell('n', c.setupRate ? B.money(c.setupRate) + ' לשעה' : '—'), cell('n', c.setupRate ? B.money(t.setupSum) : 'ללא תוספת תשלום')));
+  } else {
+    body.append(wide('', d.npo ? 'עלויות תפעול' : 'דמי השכרה', t.baseText || '—'));
+  }
+  const offered = c.glassPrice > 0 || c.others.length;
+  if (choose && offered) {
+    const g = cell('', 'תוספות אפשריות: סמנו מה תרצו להוסיף'); g.colSpan = 4;
+    body.append(row('grp', g));
+  }
+  const sums = [];
+  const refresh = () => {
+    const now = { ...d, costs: B.withChoices(c, picked) };
+    sums.forEach((f) => f(now));
+    body.querySelectorAll('[data-total]').forEach((tr) => tr.remove());
+    totals(now).forEach((tr) => { tr.dataset.total = '1'; body.append(tr); });
+  };
+  const tick = (label, onChange) => {
+    const l = document.createElement('label'), i = document.createElement('input');
+    i.type = 'checkbox'; i.addEventListener('change', () => { onChange(i.checked); refresh(); });
+    l.append(i, label);
+    return [l, i];
+  };
+  if (c.glassPrice > 0 && (choose || c.glassQty)) {
+    if (choose) {
+      const qty = numIn('כמה כוסות', '', () => { picked.glassQty = Math.max(0, Math.floor(+qty.value || 0)); box.checked = picked.glassQty > 0; refresh(); });
+      qty.step = '1'; qty.max = '1000'; qty.placeholder = 'כמה?';
+      const [l, box] = tick('השכרת כוסות זכוכית', (on) => { if (!on) { qty.value = ''; picked.glassQty = 0; } else qty.focus(); });
+      glassBox = box;
+      const sum = cell('n', '—');
+      sums.push((n) => { sum.textContent = n.costs.glassQty ? B.money(B.bill(n).glassSum) : '—'; });
+      body.append(row('', cell('', l), cell('n', qty), cell('n', B.money(c.glassPrice) + ' לכוס'), sum));
+    } else body.append(row('', cell('', 'השכרת כוסות זכוכית'), cell('n', String(c.glassQty)), cell('n', B.money(c.glassPrice) + ' לכוס'), cell('n', B.money(t.glassSum))));
+  }
+  c.others.forEach((x, i) => {
+    if (!choose && !x.on) return;
+    const [l] = choose ? tick(x.name, (on) => { picked.others = picked.others.filter((n) => n !== i); if (on) picked.others.push(i); }) : [x.name];
+    const sum = cell('n', choose ? '—' : B.money(x.price));
+    if (choose) sums.push((n) => { sum.textContent = n.costs.others[i].on ? B.money(x.price) : '—'; });
+    body.append(row('', cell('', l), cell('n', '1'), cell('n', B.money(x.price)), sum));
+  });
+  if (choose) refresh(); else totals(d).forEach((tr) => body.append(tr));
 }
 
 /* ---------- signature pad (only mounted on the signing screen) ---------- */
@@ -568,6 +673,11 @@ $('idnumInput').addEventListener('input', syncSignBtn);
 
 $('signBtn').addEventListener('click', async () => {
   const btn = $('signBtn');
+  if (glassBox && glassBox.checked && !picked.glassQty) {
+    $('signMsg').className = 'err';
+    $('signMsg').textContent = 'סימנתם השכרת כוסות זכוכית. מלאו בטבלה כמה כוסות, או בטלו את הסימון.';
+    return;
+  }
   btn.disabled = true;
   $('signMsg').className = '';
   $('signMsg').textContent = 'שולח…';
@@ -579,6 +689,7 @@ $('signBtn').addEventListener('click', async () => {
         action: 'sign',
         id: bid,
         rev: contractRev,
+        extras: picked,
         idnum: $('idnumInput').value.trim(),
         signature: sigPad.toDataURL('image/png'),
       }),
@@ -672,6 +783,49 @@ function startEdit(b) {
   $('c-note').replaceWith(note);
   $('noteSection').hidden = false;
 
+  /* the rates. An hourly rate replaces the fixed price of clause 2 */
+  const c0 = b.costs || { others: [] };
+  showBill(b);
+  const rates = {};
+  const upd = () => {
+    const now = current();
+    const t = B.bill(now);
+    const hourly = now.costs.hourRate > 0;
+    inputs.price.disabled = hourly;
+    if (hourly) inputs.price.value = t.event ? t.baseText : '';
+    evQty.textContent = t.event ? B.hoursText(t.event) : '—';
+    evSum.textContent = t.hourly ? B.money(t.eventSum) : 'לפי המחיר בסעיף 2';
+    stQty.textContent = t.setup ? B.hoursText(t.setup) : 'אין';
+    stSum.textContent = !t.hourly || !t.setup ? '—' : now.costs.setupRate ? B.money(t.setupSum) : 'ללא תוספת תשלום';
+    body.querySelectorAll('[data-total]').forEach((tr) => tr.remove());
+    totals(now).forEach((tr) => { tr.dataset.total = '1'; body.append(tr); });
+  };
+  const rate = (name, label, value) => (rates[name] = numIn(label, value, upd));
+  const evQty = cell('n'), evSum = cell('n'), stQty = cell('n'), stSum = cell('n');
+  const body = $('billBody');
+  body.append(
+    row('', cell('', 'שעות אירוע'), evQty, cell('n', '₪ ', rate('hourRate', 'מחיר לשעת אירוע', c0.hourRate), ' לשעה'), evSum),
+    row('', cell('', 'שעות התארגנות (הקמה ופירוק)'), stQty, cell('n', '₪ ', rate('setupRate', 'מחיר לשעת התארגנות', c0.setupRate), ' לשעה'), stSum));
+  const g = cell('', 'תוספות שהלקוח יוכל לסמן לפני החתימה. שורה בלי מחיר לא תופיע.'); g.colSpan = 4;
+  body.append(row('grp', g),
+    row('', cell('', 'השכרת כוסות זכוכית'), cell('n', 'הלקוח ימלא'), cell('n', '₪ ', rate('glassPrice', 'מחיר לכוס', c0.glassPrice), ' לכוס'), cell('n', '—')));
+  const others = [0, 1, 2].map((i) => {
+    const x = c0.others[i] || {};
+    const name = document.createElement('input');
+    name.type = 'text'; name.value = x.name || ''; name.placeholder = 'אחר: שם התוספת'; name.maxLength = 80; name.setAttribute('aria-label', 'שם תוספת ' + (i + 1));
+    const price = numIn('מחיר תוספת ' + (i + 1), x.price, upd);
+    body.append(row('', cell('', name), cell('n', '1'), cell('n', '₪ ', price), cell('n', '—')));
+    return { name, price };
+  });
+  function current() {
+    const v = (k) => inputs[k].value;
+    return { npo: b.npo, start: v('start'), end: v('end'), arrive: v('arrive'), leave: v('leave'), price: v('price'),
+      costs: B.cleanCosts({ hourRate: rates.hourRate.value, setupRate: rates.setupRate.value, glassPrice: rates.glassPrice.value,
+        others: others.map((o) => ({ name: o.name.value, price: o.price.value })) }) };
+  }
+  ['arrive', 'leave', 'start', 'end', 'price'].forEach((k) => inputs[k].addEventListener('input', upd));
+  upd();
+
   const clauses = [...document.querySelectorAll('[data-c]')].filter((li) => !li.hidden);
   clauses.forEach((li) => {
     li.contentEditable = 'true';
@@ -693,6 +847,8 @@ function startEdit(b) {
     if ((v.arrive || v.leave) && !setupHours(v.arrive, v.start, v.end, v.leave)) {
       say('err', 'שעות ההגעה והיציאה לא מסתדרות: צריך למלא את שתיהן, הגעה לפני תחילת האירוע ויציאה אחרי הסיום.'); return false;
     }
+    if (others.some((o) => Boolean(o.name.value.trim()) !== (+o.price.value > 0))) { say('err', 'בתוספת "אחר" צריך למלא גם שם וגם מחיר.'); return false; }
+    if (+rates.setupRate.value > 0 && !(+rates.hourRate.value > 0)) { say('err', 'מחיר לשעת התארגנות עובד רק יחד עם מחיר לשעת אירוע.'); return false; }
     // only what differs from the standard wording is stored with this contract
     const changed = {};
     clauses.forEach((li) => { const t = tidy(li.textContent); if (t !== stdText[li.dataset.c]) changed[li.dataset.c] = t; });
@@ -702,7 +858,7 @@ function startEdit(b) {
       const res = await fetch('/api/booking', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-admin-key': key },
-        body: JSON.stringify({ action: 'edit', id: bid, data: { ...v, note: note.value.trim(), clauses: changed } }),
+        body: JSON.stringify({ action: 'edit', id: bid, data: { ...v, note: note.value.trim(), clauses: changed, costs: current().costs } }),
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.ok) {
@@ -723,6 +879,7 @@ function startEdit(b) {
 function render(b) {
   applyData(b);
   if (editing) { startEdit(b); return; }
+  if (b.costs) renderBill(b, (b.status || '') === 'sent' && !b.signature);
 
   if (b.signature) {
     const img = new Image();
@@ -788,9 +945,9 @@ function render(b) {
 }
 
 if (bid) {
-  fetch('/api/booking?id=' + encodeURIComponent(bid))
-    .then((r) => r.json())
-    .then((b) => {
+  Promise.all([fetch('/api/booking?id=' + encodeURIComponent(bid)).then((r) => r.json()), import('/bill.mjs')])
+    .then(([b, mod]) => {
+      B = mod;
       if (b.error) { $('docStatus').textContent = 'לא נמצא'; return; }
       render(b);
     })
