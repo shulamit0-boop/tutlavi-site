@@ -580,7 +580,30 @@ async function sendEnquiry(p) {
 }
 
 /* ---------- modal open/close ---------- */
+/* The form empties itself once it is sent. Left on screen like that it read as
+   "nothing happened" and people sent it twice, so a thank-you takes its place. */
+const inquirySent = document.getElementById('inquirySent');
+function showSent(p, isRental, mailed) {
+  const name = (p.name || '').trim();
+  document.getElementById('sentTitle').textContent = name ? 'תודה רבה, ' + name + '!' : 'תודה רבה!';
+  document.getElementById('sentLead').textContent = isRental ? 'הבקשה נשלחה והגיעה אלינו ✓' : 'הפנייה נשלחה והגיעה אלינו ✓';
+  const when = isRental ? [heDateOf(p['event-date']), [p['event-start'], p['event-end']].filter(Boolean).join('–')].filter(Boolean).join(' · ') : '';
+  document.getElementById('sentWhen').textContent = when;
+  document.getElementById('sentWhen').hidden = !when;
+  document.getElementById('sentNext').textContent = isRental
+    ? 'נחזור אליכם בהקדם, ואם הכול מסתדר נשלח חוזה לחתימה. התאריך נשמר עבורכם עם החתימה.'
+      + (mailed && p.email ? ' שלחנו לכם גם אישור במייל.' : '')
+    : 'נחזור אליכם בהקדם.';
+  inquiryForm.hidden = true;
+  inquirySent.hidden = false;
+  inquirySent.closest('.modal-panel').scrollTop = 0;
+  inquiryModal.scrollTop = 0;
+  inquirySent.focus({ preventScroll: true });
+}
+
 function openInquiry(mode) {
+  inquiryForm.hidden = false;
+  inquirySent.hidden = true;
   if (menuOverlay.classList.contains('open')) closeMenu();
   const checked = inquiryForm.querySelector('input[name="event-purpose"]:checked');
   if (mode === 'rental') {
@@ -760,10 +783,9 @@ inquiryForm.addEventListener('submit', (e) => {
       if (String(data.success) !== 'true') throw new Error(data.message || 'failed');
     }
 
-    formStatus.className = 'form-status ok';
-    formStatus.textContent = isRental
-      ? 'תודה! הבקשה נקלטה. נחזור אליכם, ואם הכול מסתדר נשלח חוזה לחתימה במייל. התאריך נשמר עבורכם עם החתימה.'
-      : 'תודה! הפנייה נשלחה, נחזור אליכם בהקדם.';
+    formStatus.className = 'form-status';
+    formStatus.textContent = '';
+    showSent(payload, isRental, mailed);
     inquiryForm.reset();
     selectedDate = null;
     availChips.innerHTML = '';

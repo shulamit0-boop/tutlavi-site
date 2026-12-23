@@ -445,6 +445,17 @@
       </div>
       <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
     </form>
+
+    <!-- takes the form's place once the request went through -->
+    <div class="paper-form sent-view" id="inquirySent" tabindex="-1" hidden>
+      <p class="pf-head" dir="ltr">TUTLAVI — CONTACT FORM</p>
+      <div class="pf-rule" aria-hidden="true"></div>
+      <h2 id="sentTitle">תודה רבה!</h2>
+      <p class="sent-lead" id="sentLead"></p>
+      <p class="sent-when" id="sentWhen" hidden></p>
+      <p class="sent-next" id="sentNext"></p>
+      <button type="button" class="modal-submit" data-close-inquiry>סגירה</button>
+    </div>
   </div>
 </div>
 

@@ -464,3 +464,13 @@
 /* event flyer at the top of the registration form (2026-11-02) */
 .event-flyer{ display:block; width:100%; max-height:46vh; object-fit:contain; margin:0 auto 1.4rem; }
 .event-flyer[hidden]{ display:none; }
+
+/* ---- the thank-you that replaces the enquiry form (23.12.2026, Hila) ---- */
+.sent-view{ text-align:center; outline:none; }
+.sent-view h2{ font-size:clamp(2rem,7vw,2.8rem); font-weight:800; line-height:1.15; margin:2.2rem 0 1rem; }
+.sent-view p{ line-height:1.65; }
+.sent-lead{ font-size:1.1rem; font-weight:600; color:#1d6b3a; }
+.sent-when{ display:inline-block; margin-top:1.2rem; padding:.6rem 1.2rem; border:1px dashed var(--dash); font-weight:600; }
+.sent-when[hidden]{ display:none; }
+.sent-next{ max-width:26rem; margin:1.2rem auto 2rem; color:var(--muted); }
+.sent-view .modal-submit{ margin:0 auto 1.4rem; }

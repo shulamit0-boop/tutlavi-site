@@ -174,6 +174,9 @@ li.strong{ font-weight:700; }
 #proofBtn:disabled{ opacity:.45; cursor:default; }
 #proofMsg{ margin-top:.9rem; font-size:.95rem; line-height:1.5; min-height:1em; font-weight:600; }
 #proofMsg.err{ color:#b3261e; }
+#thanks{ margin-bottom:1.6rem; padding:1.2rem 1.4rem; background:#eaf3ed; border:1px solid #a9c9b6; color:#1d6b3a; line-height:1.6; }
+#thanks[hidden]{ display:none; }
+#thanks strong{ display:block; font-size:1.6rem; line-height:1.3; }
 #proofMsg.ok{ color:var(--ok); }
 /* the browser's own file button speaks the browser's language, so it is drawn here */
 .file-pick{ display:flex; align-items:center; flex-wrap:wrap; gap:.8rem; position:relative; }
@@ -391,6 +394,10 @@ li.strong{ font-weight:700; }
 
 <!-- shown right after the renter signs: the transfer receipt that secures the date -->
 <div id="proofBox" class="outside" hidden>
+  <div id="thanks" role="status" hidden>
+    <strong>תודה רבה!</strong>
+    <span id="thanksText"></span>
+  </div>
   <h2>אישור העברה לשריון התאריך</h2>
   <p class="sign-lead">השריון הסופי מותנה בהעברה. אחרי שביצעתם אותה, צרפו כאן צילום או PDF של אישור ההעברה והוא יגיע ישירות לסטודיו.</p>
   <div class="sign-field">
@@ -786,7 +793,7 @@ $('signBtn').addEventListener('click', async () => {
       sent = await sendProof(proof).then((r) => r.ok, () => false);
     }
     $('signMsg').textContent = 'נחתם! מרעננים…';
-    setTimeout(() => location.replace('/contract?bid=' + bid + '&proof=' + (sent ? '1' : 'retry')), 900);
+    setTimeout(() => location.replace('/contract?bid=' + bid + '&proof=' + (sent ? 'signed' : 'retry')), 900);
   } catch {
     $('signMsg').className = 'err';
     $('signMsg').textContent = 'שגיאת רשת — נסו שוב.';
@@ -977,6 +984,12 @@ function showProof(b) {
   $('proofBox').hidden = false;
   // the button in the mail lands here; wait for the page above to settle
   const from = new URLSearchParams(location.search).get('proof');
+  if (from === 'signed' || from === 'retry') {   // straight from signing: say that it went through
+    $('thanksText').textContent = b.proofAt
+      ? 'ההסכם החתום ואישור ההעברה נשלחו והגיעו אלינו ✓'
+      : 'ההסכם החתום נשלח והגיע אלינו ✓ נשאר רק לשלוח את אישור ההעברה, כאן למטה.';
+    $('thanks').hidden = false;
+  }
   if (from) setTimeout(() => $('proofBox').scrollIntoView({ block: 'center' }), 300);
   if (b.proofAt) {
     $('proofMsg').className = 'ok';
